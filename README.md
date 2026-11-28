@@ -13,7 +13,7 @@
 
 A music player for **Jellyfin** servers that brings **YouTube Music** right next to the music already in the library.
 
-# Screenshots
+## Screenshots
 <details>
   
 ![Voidcast playing a playlist](docs/screenshots/playlist.png)
