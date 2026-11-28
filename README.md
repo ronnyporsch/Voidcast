@@ -13,6 +13,9 @@
 
 A music player for **Jellyfin** servers that brings **YouTube Music** right next to the music already in the library.
 
+# Screenshots
+<details>
+  
 ![Voidcast playing a playlist](docs/screenshots/playlist.png)
 
 ![Search with library and YouTube Music results](docs/screenshots/search-youtube.png)
@@ -25,6 +28,7 @@ A music player for **Jellyfin** servers that brings **YouTube Music** right next
 | | | | |
 |---|---|---|---|
 | ![Android: library](docs/screenshots/android-library.png) | ![Android: playlist](docs/screenshots/android-playlist.png) | ![Android: player](docs/screenshots/android-player.png) | ![Android: synced lyrics](docs/screenshots/android-lyrics.png) |
+</details>
 
 ## Features
 
