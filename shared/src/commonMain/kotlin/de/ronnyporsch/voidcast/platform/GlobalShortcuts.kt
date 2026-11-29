@@ -54,6 +54,10 @@ object GlobalShortcuts {
     /** Shows or hides the lyrics of the current song; only collected while it has some. */
     val toggleLyrics: SharedFlow<Unit> = _toggleLyrics.asSharedFlow()
 
+    private val _toggleQueue = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** Shows or hides the queue; only collected while a song is playing. */
+    val toggleQueue: SharedFlow<Unit> = _toggleQueue.asSharedFlow()
+
     private val _scroll = MutableSharedFlow<ScrollCommand>(extraBufferCapacity = 1)
     /** Moves the list of the main view; only collected while there is one. */
     val scroll: SharedFlow<ScrollCommand> = _scroll.asSharedFlow()
@@ -62,7 +66,8 @@ object GlobalShortcuts {
     private var spacePressConsumed = false
 
     /**
-     * Ctrl+K focuses the search, Ctrl+F the filter of the songs shown, Ctrl+L shows or hides the lyrics (Cmd on macOS),
+     * Ctrl+K focuses the search, Ctrl+F the filter of the songs shown, Ctrl+L shows or hides the lyrics, Ctrl+Q
+     * the queue (Cmd on macOS),
      * F5 and Ctrl+R reload what is shown. Only desktop gets the reload shortcuts, in browsers they reload the page.
      */
     fun onKeyEvent(event: KeyEvent): Boolean {
@@ -78,6 +83,7 @@ object GlobalShortcuts {
             }
             Key.F -> requestFilterFocus()
             Key.L -> requestToggleLyrics()
+            Key.Q -> requestToggleQueue()
             Key.R -> requestRefresh()
             else -> false
         }
@@ -162,6 +168,13 @@ object GlobalShortcuts {
     fun requestToggleLyrics(): Boolean {
         if (_toggleLyrics.subscriptionCount.value == 0) return false
         _toggleLyrics.tryEmit(Unit)
+        return true
+    }
+
+    /** Returns false if nothing is playing, so the shortcut can do what it does otherwise. */
+    fun requestToggleQueue(): Boolean {
+        if (_toggleQueue.subscriptionCount.value == 0) return false
+        _toggleQueue.tryEmit(Unit)
         return true
     }
 

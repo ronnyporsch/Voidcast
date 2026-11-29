@@ -59,6 +59,7 @@ actual fun installGlobalShortcutListener() {
             }
             "f" -> GlobalShortcuts.requestFilterFocus()
             "l" -> GlobalShortcuts.requestToggleLyrics()
+            "q" -> GlobalShortcuts.requestToggleQueue()
             // Text fields move the cursor by words with them; a focused one has its input element focused
             "arrowright", "arrowleft" -> !event.shiftKey && !event.altKey && !isTextInputFocused() &&
                 GlobalShortcuts.requestSkip(next = event.key == "ArrowRight")

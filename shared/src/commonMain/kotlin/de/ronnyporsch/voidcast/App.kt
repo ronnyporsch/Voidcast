@@ -1,43 +1,31 @@
 package de.ronnyporsch.voidcast
 
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.focusable
-import de.ronnyporsch.voidcast.domain.model.PlaybackStatus
-import de.ronnyporsch.voidcast.domain.model.LibraryCategory
-import de.ronnyporsch.voidcast.platform.rememberSystemFullscreen
-import de.ronnyporsch.voidcast.ui.screen.player.VideoPlayerView
-import de.ronnyporsch.voidcast.ui.screen.player.FullscreenVideoControls
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.foundation.layout.*
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.NewReleases
-import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.ui.input.key.*
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
@@ -45,84 +33,52 @@ import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
 import coil3.network.ktor3.KtorNetworkFetcherFactory
 import de.ronnyporsch.voidcast.data.youtube.YouTubeService
-import de.ronnyporsch.voidcast.domain.model.youTubeArtistId
-import de.ronnyporsch.voidcast.domain.model.Album
-import de.ronnyporsch.voidcast.domain.model.Song
-import de.ronnyporsch.voidcast.domain.model.isYouTubeId
+import de.ronnyporsch.voidcast.domain.model.*
 import de.ronnyporsch.voidcast.platform.GlobalShortcuts
 import de.ronnyporsch.voidcast.platform.createHttpClient
 import de.ronnyporsch.voidcast.platform.installGlobalShortcutListener
+import de.ronnyporsch.voidcast.platform.rememberSystemFullscreen
 import de.ronnyporsch.voidcast.ui.CoverArtUrlProvider
 import de.ronnyporsch.voidcast.ui.LocalCoverArtUrlProvider
 import de.ronnyporsch.voidcast.ui.LocalMusicRepository
+import de.ronnyporsch.voidcast.ui.components.*
+import de.ronnyporsch.voidcast.ui.navigation.DownloadsTab
 import de.ronnyporsch.voidcast.ui.navigation.Navigator
 import de.ronnyporsch.voidcast.ui.navigation.QueueTab
-import de.ronnyporsch.voidcast.ui.navigation.DownloadsTab
 import de.ronnyporsch.voidcast.ui.navigation.Screen
 import de.ronnyporsch.voidcast.ui.screen.albums.*
-import de.ronnyporsch.voidcast.ui.screen.library.*
-import de.ronnyporsch.voidcast.ui.screen.login.*
-import de.ronnyporsch.voidcast.ui.screen.player.*
-import de.ronnyporsch.voidcast.ui.screen.playlist.*
-import de.ronnyporsch.voidcast.ui.screen.search.*
-import de.ronnyporsch.voidcast.ui.screen.settings.*
-import de.ronnyporsch.voidcast.ui.theme.VoidcastTheme
-import de.ronnyporsch.voidcast.ui.components.AutoScroll
-import de.ronnyporsch.voidcast.ui.components.LocalAutoScroll
-import de.ronnyporsch.voidcast.ui.components.autoScrollHost
-import de.ronnyporsch.voidcast.ui.screen.favorites.FavoriteSongsScreen
 import de.ronnyporsch.voidcast.ui.screen.downloads.DownloadsButton
 import de.ronnyporsch.voidcast.ui.screen.downloads.DownloadsScreen
-import de.ronnyporsch.voidcast.ui.screen.videos.MusicVideosScreen
+import de.ronnyporsch.voidcast.ui.screen.favorites.FavoriteSongsScreen
+import de.ronnyporsch.voidcast.ui.screen.library.*
+import de.ronnyporsch.voidcast.ui.screen.login.LoginEffect
+import de.ronnyporsch.voidcast.ui.screen.login.LoginScreen
+import de.ronnyporsch.voidcast.ui.screen.login.LoginViewModel
 import de.ronnyporsch.voidcast.ui.screen.newreleases.NewReleasesEvent
 import de.ronnyporsch.voidcast.ui.screen.newreleases.NewReleasesScreen
 import de.ronnyporsch.voidcast.ui.screen.newreleases.NewReleasesViewModel
+import de.ronnyporsch.voidcast.ui.screen.player.*
+import de.ronnyporsch.voidcast.ui.screen.playlist.PlaylistDetailEffect
+import de.ronnyporsch.voidcast.ui.screen.playlist.PlaylistDetailScreen
+import de.ronnyporsch.voidcast.ui.screen.playlist.PlaylistDetailViewModel
+import de.ronnyporsch.voidcast.ui.screen.search.SearchEffect
+import de.ronnyporsch.voidcast.ui.screen.search.SearchEvent
+import de.ronnyporsch.voidcast.ui.screen.search.SearchScreen
+import de.ronnyporsch.voidcast.ui.screen.search.SearchViewModel
+import de.ronnyporsch.voidcast.ui.screen.settings.SettingsEffect
+import de.ronnyporsch.voidcast.ui.screen.settings.SettingsScreen
+import de.ronnyporsch.voidcast.ui.screen.settings.SettingsViewModel
+import de.ronnyporsch.voidcast.ui.screen.videos.MusicVideosScreen
 import de.ronnyporsch.voidcast.ui.screen.wrapped.WrappedScreen
 import de.ronnyporsch.voidcast.ui.screen.wrapped.WrappedViewModel
-import de.ronnyporsch.voidcast.domain.model.ServerType
-import de.ronnyporsch.voidcast.domain.model.PlaybackSource
-import de.ronnyporsch.voidcast.ui.components.AppSnackbarHost
-import de.ronnyporsch.voidcast.ui.components.ServerUnreachableButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import de.ronnyporsch.voidcast.ui.components.LocalFavorites
-import de.ronnyporsch.voidcast.ui.components.LocalPlaylistEditor
-import de.ronnyporsch.voidcast.ui.components.PendingYouTubeAdditionDialog
-import de.ronnyporsch.voidcast.ui.components.ClearSearchButton
-import de.ronnyporsch.voidcast.ui.components.TooltipIconButton
-import de.ronnyporsch.voidcast.ui.components.LocalAddToQueue
-import de.ronnyporsch.voidcast.ui.components.LocalPlayNext
-import de.ronnyporsch.voidcast.ui.components.LocalAlbumSongs
-import de.ronnyporsch.voidcast.ui.components.LocalDownloadedCollections
-import de.ronnyporsch.voidcast.ui.components.LocalStartRadio
-import de.ronnyporsch.voidcast.ui.components.LocalStreamFormatLookup
-import de.ronnyporsch.voidcast.ui.components.description
-import de.ronnyporsch.voidcast.ui.components.LocalSongDragAndDrop
-import de.ronnyporsch.voidcast.ui.components.LocalScrollPositions
-import de.ronnyporsch.voidcast.ui.components.LocalDownloadedSongIds
-import de.ronnyporsch.voidcast.ui.components.LocalYouTubeAlbumArtistsEditable
-import de.ronnyporsch.voidcast.ui.components.LocalYouTubeDownloads
-import de.ronnyporsch.voidcast.ui.components.LocalSongDownloads
-import de.ronnyporsch.voidcast.ui.components.LocalPendingSongDownloads
-import de.ronnyporsch.voidcast.ui.components.PendingSongDownloads
-import de.ronnyporsch.voidcast.ui.components.SongDragAndDrop
-import de.ronnyporsch.voidcast.ui.components.SongDragOverlay
-import de.ronnyporsch.voidcast.ui.components.PlaylistEditor
-import de.ronnyporsch.voidcast.ui.components.onMouseNavigation
-import de.ronnyporsch.voidcast.ui.components.LocalSelectionBarHost
-import de.ronnyporsch.voidcast.ui.components.SelectionActionBar
-import de.ronnyporsch.voidcast.ui.components.SelectionBarHost
 import de.ronnyporsch.voidcast.ui.theme.AccentColor
 import de.ronnyporsch.voidcast.ui.theme.SearchPlaceholderGray
 import de.ronnyporsch.voidcast.ui.theme.SpotifyLightGray
+import de.ronnyporsch.voidcast.ui.theme.VoidcastTheme
+import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -496,6 +452,14 @@ fun App() {
                     playerViewModel.onEvent(PlayerEvent.ShowLyrics)
                     openPlayerForLyrics()
                 }
+            }
+        }
+        // Ctrl+Q shows the queue, or leaves it if it's shown already, like the mini player's queue button
+        val canToggleQueue = hasSong && currentScreen !is Screen.Login
+        LaunchedEffect(canToggleQueue) {
+            if (canToggleQueue) GlobalShortcuts.toggleQueue.collect {
+                if (navigator.currentScreen.value is Screen.Queue) navigator.pop()
+                else navigator.push(Screen.Queue(QueueTab.Queue))
             }
         }
         // Phones: a video on the player screen goes fullscreen in landscape orientation, like in YouTube's app
