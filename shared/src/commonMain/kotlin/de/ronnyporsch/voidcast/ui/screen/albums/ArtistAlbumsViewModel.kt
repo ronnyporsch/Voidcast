@@ -1,7 +1,7 @@
 package de.ronnyporsch.voidcast.ui.screen.albums
 
 import androidx.lifecycle.viewModelScope
-import de.ronnyporsch.voidcast.data.repository.MusicRepository
+import de.ronnyporsch.voidcast.data.offline.OfflineMusicRepository
 import de.ronnyporsch.voidcast.data.youtube.YouTubeService
 import de.ronnyporsch.voidcast.domain.model.isYouTubeId
 import de.ronnyporsch.voidcast.getPlatform
@@ -18,13 +18,14 @@ import kotlinx.coroutines.launch
 class ArtistAlbumsViewModel(
     private val artistId: String?,
     private val artistName: String,
-    private val repository: MusicRepository,
+    private val repository: OfflineMusicRepository,
     private val youTube: YouTubeService,
 ) : MviStore<ArtistAlbumsState, ArtistAlbumsEvent, ArtistAlbumsEffect>(
     ArtistAlbumsState(artistId = artistId, artistName = artistName, isYouTube = artistId?.isYouTubeId == true)
 ) {
 
     private var resolvedArtistId: String? = artistId
+    private var storedShown = false
 
     init {
         if (artistId != null && artistId.isYouTubeId) {
@@ -135,6 +136,7 @@ class ArtistAlbumsViewModel(
     private fun resolveArtistByName() {
         setState { copy(isLoading = true) }
         launch {
+            showStored(null)
             repository.findArtistByName(artistName)
                 .onSuccess { artist ->
                     if (artist != null) {
@@ -160,6 +162,7 @@ class ArtistAlbumsViewModel(
     private fun loadAlbums(id: String) {
         setState { copy(isLoading = true) }
         launch {
+            showStored(id)
             repository.getArtistAlbums(id)
                 .onSuccess { albums ->
                     val dedupedAlbums = albums.distinctBy { it.id.ifEmpty { "${it.name}_${it.artist}" } }.newestFirst()
@@ -167,7 +170,27 @@ class ArtistAlbumsViewModel(
                     loadAppearsOnAlbums(artistName, dedupedAlbums.map { it.id })
                     loadSongs(dedupedAlbums.map { it.id })
                 }
-                .onFailure { setState { copy(error = it.message, isLoading = false) } }
+                .onFailure { setState { copy(error = it.message, isLoading = false, isRefreshing = false) } }
+        }
+    }
+
+    /**
+     * Shows what the downloaded songs tell about the artist until the server answers, which on a bad connection can
+     * take long. Call before asking the server, so its answers replace this.
+     */
+    private suspend fun showStored(id: String?) {
+        if (storedShown) return
+        storedShown = true
+        val stored = repository.storedArtist(id, artistName).takeUnless { it.isEmpty } ?: return
+        setState {
+            copy(
+                albums = stored.albums.newestFirst(),
+                appearsOnAlbums = stored.appearsOn.newestFirst(),
+                songs = stored.songs.newestAlbumsFirst(),
+                isLoading = false,
+                isSongsLoading = stored.songs.isEmpty() && isSongsLoading,
+                isRefreshing = true,
+            )
         }
     }
 
@@ -179,11 +202,12 @@ class ArtistAlbumsViewModel(
     }
 
     private fun loadSongs(albumIds: List<String>) {
-        setState { copy(isSongsLoading = true) }
+        // Stored songs stay visible until the server's replace them
+        setState { copy(isSongsLoading = songs.isEmpty()) }
         launch {
             repository.getSongsForArtist(artistName, albumIds)
-                .onSuccess { songs -> setState { copy(songs = songs.newestAlbumsFirst(), isSongsLoading = false) } }
-                .onFailure { setState { copy(isSongsLoading = false) } }
+                .onSuccess { songs -> setState { copy(songs = songs.newestAlbumsFirst(), isSongsLoading = false, isRefreshing = false) } }
+                .onFailure { setState { copy(isSongsLoading = false, isRefreshing = false) } }
         }
     }
 

@@ -6,6 +6,8 @@ import de.ronnyporsch.voidcast.domain.model.Song
 data class PlaylistDetailState(
     val playlist: Playlist? = null,
     val isLoading: Boolean = false,
+    /** What is shown is stored on the device, while the server's version is still loading. */
+    val isRefreshing: Boolean = false,
     val error: String? = null,
     val selectedSongIds: Set<String> = emptySet(),
 )

@@ -1,5 +1,6 @@
 package de.ronnyporsch.voidcast.ui.screen.search
 
+import de.ronnyporsch.voidcast.ui.components.RefreshingIndicator
 import de.ronnyporsch.voidcast.domain.model.isYouTubeId
 import de.ronnyporsch.voidcast.ui.components.YouTubeIcon
 import androidx.compose.foundation.background
@@ -85,6 +86,7 @@ fun SearchScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
+        RefreshingIndicator(state.isRefreshing)
 
         if (state.isLoading) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

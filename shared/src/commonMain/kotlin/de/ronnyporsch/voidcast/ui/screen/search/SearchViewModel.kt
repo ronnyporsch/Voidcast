@@ -1,10 +1,12 @@
 package de.ronnyporsch.voidcast.ui.screen.search
 
 import androidx.lifecycle.viewModelScope
-import de.ronnyporsch.voidcast.data.repository.MusicRepository
+import de.ronnyporsch.voidcast.data.offline.OfflineMusicRepository
+import de.ronnyporsch.voidcast.data.repository.SearchResults
 import de.ronnyporsch.voidcast.data.youtube.YouTubeLink
 import de.ronnyporsch.voidcast.data.youtube.YouTubeService
 import de.ronnyporsch.voidcast.domain.model.Artist
+import de.ronnyporsch.voidcast.domain.model.Playlist
 import de.ronnyporsch.voidcast.domain.model.Song
 import de.ronnyporsch.voidcast.domain.model.YOUTUBE_SONG_ID_PREFIX
 import de.ronnyporsch.voidcast.getPlatform
@@ -17,9 +19,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** How long the library search waits for the server before showing what the downloaded songs match. */
+private const val STORED_RESULTS_DELAY_MS = 1_000L
 
 class SearchViewModel(
-    private val repository: MusicRepository,
+    private val repository: OfflineMusicRepository,
     private val youTube: YouTubeService,
 ) : MviStore<SearchState, SearchEvent, SearchEffect>(SearchState()) {
 
@@ -99,33 +105,37 @@ class SearchViewModel(
             openYouTubeLink(link)
             return
         }
-        setState { copy(isLoading = true) }
+        setState { copy(isLoading = true, isRefreshing = false) }
         librarySearchJob?.cancel()
         librarySearchJob = viewModelScope.launch {
+            val term = query.trim()
             // The search APIs don't cover playlists, so match them by name
-            val matchingPlaylists = async {
-                repository.getPlaylists().getOrDefault(emptyList()).filter { it.name.contains(query.trim(), ignoreCase = true) }
+            val playlists = async { repository.getPlaylists().getOrDefault(emptyList()).matching(term) }
+            val results = async { repository.search(query) }
+            // On a bad connection the server takes long to answer or to fail; meanwhile show what is on the device
+            if (withTimeoutOrNull(STORED_RESULTS_DELAY_MS) { results.join(); playlists.join() } == null) {
+                showResults(repository.searchStored(query), repository.cachedPlaylists().matching(term), refreshing = true)
             }
-            val results = repository.search(query)
-            val playlists = matchingPlaylists.await()
-            results
-                .onSuccess {
-                    setState {
-                        copy(
-                            artists = it.artists,
-                            playlists = playlists,
-                            albums = it.albums,
-                            songs = it.songs,
-                            isLoading = false,
-                            hasSearched = true,
-                        )
-                    }
-                }
-                .onFailure {
-                    setState { copy(playlists = playlists, isLoading = false, hasSearched = true) }
-                }
+            val matchingPlaylists = playlists.await()
+            results.await()
+                .onSuccess { showResults(it, matchingPlaylists) }
+                .onFailure { setState { copy(playlists = matchingPlaylists, isLoading = false, isRefreshing = false, hasSearched = true) } }
         }
         if (currentState.youTubeAvailable) searchYouTube(query)
+    }
+
+    private fun List<Playlist>.matching(term: String) = filter { it.name.contains(term, ignoreCase = true) }
+
+    private fun showResults(results: SearchResults, playlists: List<Playlist>, refreshing: Boolean = false) = setState {
+        copy(
+            artists = results.artists,
+            playlists = playlists,
+            albums = results.albums,
+            songs = results.songs,
+            isLoading = false,
+            isRefreshing = refreshing,
+            hasSearched = true,
+        )
     }
 
     private fun searchYouTube(query: String) = loadYouTube {

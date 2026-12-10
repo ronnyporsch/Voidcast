@@ -2,7 +2,7 @@ package de.ronnyporsch.voidcast.ui.screen.albums
 
 import de.ronnyporsch.voidcast.data.youtube.YouTubeDownloadRequest
 import androidx.lifecycle.viewModelScope
-import de.ronnyporsch.voidcast.data.repository.MusicRepository
+import de.ronnyporsch.voidcast.data.offline.OfflineMusicRepository
 import de.ronnyporsch.voidcast.data.youtube.YouTubeService
 import de.ronnyporsch.voidcast.domain.model.isYouTubeId
 import de.ronnyporsch.voidcast.getPlatform
@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
 
 class AlbumDetailViewModel(
     private val albumId: String,
-    private val repository: MusicRepository,
+    private val repository: OfflineMusicRepository,
     private val youTube: YouTubeService,
 ) : MviStore<AlbumDetailState, AlbumDetailEvent, AlbumDetailEffect>(AlbumDetailState(isYouTube = albumId.isYouTubeId)) {
 
@@ -78,9 +78,13 @@ class AlbumDetailViewModel(
     private fun loadAlbum() {
         setState { copy(isLoading = true) }
         launch {
+            // Its downloaded songs until the server answers, which on a bad connection can take long
+            if (!albumId.isYouTubeId) {
+                repository.storedAlbum(albumId)?.let { stored -> setState { copy(album = stored, isLoading = false, isRefreshing = true) } }
+            }
             (if (albumId.isYouTubeId) runCatching { youTube.getAlbum(albumId) } else repository.getAlbum(albumId))
-                .onSuccess { setState { copy(album = it, isLoading = false) } }
-                .onFailure { setState { copy(error = it.message, isLoading = false) } }
+                .onSuccess { setState { copy(album = it, isLoading = false, isRefreshing = false) } }
+                .onFailure { setState { copy(error = it.message, isLoading = false, isRefreshing = false) } }
         }
     }
 }

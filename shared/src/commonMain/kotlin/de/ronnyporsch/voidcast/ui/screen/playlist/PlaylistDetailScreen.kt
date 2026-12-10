@@ -1,5 +1,6 @@
 package de.ronnyporsch.voidcast.ui.screen.playlist
 
+import de.ronnyporsch.voidcast.ui.components.RefreshingIndicator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -72,6 +73,7 @@ fun PlaylistDetailScreen(
             title = state.playlist?.name.orEmpty(),
             image = { modifier -> CoverArtImage(url = coverArt.getUrl(state.playlist?.coverArtId), modifier = modifier) },
         )
+        RefreshingIndicator(state.isRefreshing)
 
         if (state.isLoading) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

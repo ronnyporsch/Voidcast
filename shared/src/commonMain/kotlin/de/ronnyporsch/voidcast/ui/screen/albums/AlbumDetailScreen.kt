@@ -1,5 +1,6 @@
 package de.ronnyporsch.voidcast.ui.screen.albums
 
+import de.ronnyporsch.voidcast.ui.components.RefreshingIndicator
 import de.ronnyporsch.voidcast.ui.components.YouTubeIcon
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -74,6 +75,7 @@ fun AlbumDetailScreen(
             title = state.album?.name.orEmpty(),
             image = { modifier -> CoverArtImage(url = coverArt.getUrl(state.album?.coverArtId), modifier = modifier) },
         )
+        RefreshingIndicator(state.isRefreshing)
 
         if (state.isLoading) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

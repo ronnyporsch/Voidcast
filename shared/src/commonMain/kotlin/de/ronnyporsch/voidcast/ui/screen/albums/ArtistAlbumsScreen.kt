@@ -1,5 +1,6 @@
 package de.ronnyporsch.voidcast.ui.screen.albums
 
+import de.ronnyporsch.voidcast.ui.components.RefreshingIndicator
 import de.ronnyporsch.voidcast.domain.model.isYouTubeId
 import de.ronnyporsch.voidcast.ui.components.YouTubeIcon
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -119,6 +120,7 @@ fun ArtistAlbumsScreen(
                 ArtistImage(url = state.largeImageUrl, artistName = state.artistName, modifier = modifier)
             },
         )
+        RefreshingIndicator(state.isRefreshing)
 
         if (state.isLoading) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

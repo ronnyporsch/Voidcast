@@ -20,6 +20,8 @@ data class ArtistAlbumsState(
     val similarArtists: List<Artist> = emptyList(),
     val isLoading: Boolean = false,
     val isSongsLoading: Boolean = false,
+    /** What is shown is stored on the device, while the server's version is still loading. */
+    val isRefreshing: Boolean = false,
     val error: String? = null,
     val selectedSongIds: Set<String> = emptySet(),
     /** Whether this is a YouTube Music artist, whose songs can be downloaded into the library if [canDownload]. */

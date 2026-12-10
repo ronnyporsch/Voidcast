@@ -16,6 +16,11 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 
+/** See [OfflineMusicRepository.storedArtist]. */
+class StoredArtist(val albums: List<Album>, val appearsOn: List<Album>, val songs: List<Song>) {
+    val isEmpty: Boolean get() = albums.isEmpty() && appearsOn.isEmpty() && songs.isEmpty()
+}
+
 /**
  * [server], except that while the server isn't reachable playlists come from [cache] and [downloads], and artists,
  * albums and search results from the downloaded songs ([OfflineLibrary]); downloaded songs play from their [files].
@@ -53,7 +58,28 @@ class OfflineMusicRepository(
                 cache.putPlaylist(it)
                 downloads.onPlaylistsFetched(listOf(it))
             }
-            .recoverOffline { downloads.playlist(playlistId) ?: cache.playlist(playlistId) }
+            .recoverOffline { storedPlaylist(playlistId) }
+
+    /** The playlist with its songs as stored on the device (downloaded, or as last opened), without asking the server. */
+    suspend fun storedPlaylist(playlistId: String): Playlist? = downloads.playlist(playlistId) ?: cache.playlist(playlistId)
+
+    /** The album with its downloaded songs, without asking the server. */
+    suspend fun storedAlbum(albumId: String): Album? = library().album(albumId)
+
+    /**
+     * What the downloaded songs tell about the artist [artistId] (without one, the one named [artistName]), without
+     * asking the server.
+     */
+    suspend fun storedArtist(artistId: String?, artistName: String): StoredArtist {
+        val library = library()
+        val id = artistId ?: library.artist(artistName)?.id?.takeIf { it.isNotBlank() }
+        val albums = id?.let { library.albumsOf(it) }.orEmpty()
+        val albumIds = albums.map { it.id }
+        return StoredArtist(albums, library.appearsOn(artistName, albumIds), library.songsOf(artistName, albumIds))
+    }
+
+    /** What [search] finds among the downloaded songs, without asking the server. */
+    suspend fun searchStored(query: String): SearchResults = library().search(query)
 
     override suspend fun getArtists(): Result<List<Artist>> =
         server.getArtists().recoverOffline { library().artists.ifEmpty { null } }
@@ -100,7 +126,7 @@ class OfflineMusicRepository(
         server.getSongsForArtist(artistName, albumIds).recoverOffline { library().songsOf(artistName, albumIds) }
 
     override suspend fun search(query: String): Result<SearchResults> =
-        server.search(query).recoverOffline { library().search(query) }
+        server.search(query).recoverOffline { searchStored(query) }
 
     override suspend fun getAudioFormat(song: Song): Result<AudioStreamInfo?> =
         server.getAudioFormat(song).recoverOffline { song.audioFormat }

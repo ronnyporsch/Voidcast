@@ -16,6 +16,8 @@ data class SearchState(
     val songs: List<Song> = emptyList(),
     val isLoading: Boolean = false,
     val hasSearched: Boolean = false,
+    /** The results shown are the downloaded songs', while the server's are still loading. */
+    val isRefreshing: Boolean = false,
     val selectedSongIds: Set<String> = emptySet(),
     val youTubeAvailable: Boolean = false,
     val youTubeDownloadAvailable: Boolean = false,
