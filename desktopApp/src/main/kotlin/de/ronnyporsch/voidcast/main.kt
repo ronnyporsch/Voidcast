@@ -15,12 +15,20 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import org.jetbrains.skia.Image
 import kotlin.concurrent.thread
+import kotlin.system.exitProcess
 
 private const val RELEASE_TIMEOUT_MS = 3_000L
 
 fun main() {
     if (!SingleInstance.acquire()) return
-    app()
+    // application() already exits the process on a normal exit, but not on a crash: leftover non-daemon threads
+    // (libVLC, D-Bus) would keep a windowless JVM alive, still holding the single-instance lock
+    try {
+        app()
+    } catch (e: Throwable) {
+        e.printStackTrace()
+        exitProcess(1)
+    }
 }
 
 private fun app() = application {
