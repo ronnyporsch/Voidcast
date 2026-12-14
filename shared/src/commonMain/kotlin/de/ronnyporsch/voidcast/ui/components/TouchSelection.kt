@@ -16,7 +16,7 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -82,8 +82,6 @@ class TouchSelection<T> internal constructor() {
     }
 
     fun clear() = onChange(emptySet())
-
-    fun selectAll() = onChange(items.mapTo(mutableSetOf()) { id(it) })
 
     private var dragBase = emptySet<String>()
     private var dragStart = -1
@@ -217,7 +215,6 @@ class SelectionBarContent(
     /** The songs of the selection, e.g. those of selected albums. */
     val songs: suspend () -> List<Song>,
     val onClear: () -> Unit,
-    val onSelectAll: () -> Unit,
     val onRemoveFromPlaylist: (() -> Unit)?,
     val showFavorites: Boolean,
 )
@@ -252,7 +249,6 @@ fun TouchSelectionBar(
             count = selection.selectedIds.size,
             songs = songs,
             onClear = selection::clear,
-            onSelectAll = selection::selectAll,
             onRemoveFromPlaylist = onRemoveFromPlaylist,
             showFavorites = showFavorites,
         )
@@ -268,6 +264,9 @@ fun TouchSelectionBar(
 fun SelectionActionBar(content: SelectionBarContent) {
     val addToQueue = LocalAddToQueue.current
     val editor = LocalPlaylistEditor.current
+    val songDownloads = LocalSongDownloads.current
+    val downloadedSongIds = LocalDownloadedSongIds.current
+    val currentDownloadedSongIds by rememberUpdatedState(downloadedSongIds)
     val scope = rememberCoroutineScope()
     val currentContent by rememberUpdatedState(content)
     var isLoading by remember { mutableStateOf(false) }
@@ -303,7 +302,22 @@ fun SelectionActionBar(content: SelectionBarContent) {
             )
             Spacer(Modifier.width(8.dp))
         }
-        TooltipIconButton(onClick = content.onSelectAll, icon = Icons.Default.SelectAll, contentDescription = "Select all")
+        if (songDownloads?.canShare == true) {
+            TooltipIconButton(
+                onClick = {
+                    withSongs { songs ->
+                        // Only downloaded songs have files to share
+                        val shareable = songs.filter { it.id in currentDownloadedSongIds }
+                        if (shareable.isNotEmpty()) {
+                            songDownloads.shareSongs(shareable)
+                            currentContent.onClear()
+                        }
+                    }
+                },
+                icon = Icons.Default.Share,
+                contentDescription = "Share",
+            )
+        }
         if (addToQueue != null) {
             TooltipIconButton(
                 onClick = {
