@@ -22,12 +22,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import de.ronnyporsch.voidcast.platform.GlobalShortcuts
 import de.ronnyporsch.voidcast.ui.components.AlbumTouchSelectionBar
 import de.ronnyporsch.voidcast.ui.components.RememberScrollPosition
 import de.ronnyporsch.voidcast.ui.components.SelectableAlbum
@@ -56,6 +58,13 @@ fun NewReleasesScreen(
     val releases = state.scan?.releases.orEmpty()
     val albumTouchSelection = rememberAlbumTouchSelection(releases, albumSelection)
     AlbumTouchSelectionBar(albumTouchSelection)
+
+    // F5 scans, Ctrl+F5 does a full scan (desktop); without the right to scan, F5 reloads the page as elsewhere
+    if (canScan) {
+        LaunchedEffect(viewModel) {
+            GlobalShortcuts.scanNewReleases.collect { full -> viewModel.onEvent(NewReleasesEvent.Scan(full)) }
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         LazyVerticalGrid(

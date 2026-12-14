@@ -45,6 +45,10 @@ object GlobalShortcuts {
     /** Reloads what the screen (and the sidebar) shows. */
     val refresh: SharedFlow<Unit> = _refresh.asSharedFlow()
 
+    private val _scanNewReleases = MutableSharedFlow<Boolean>(extraBufferCapacity = 1)
+    /** Starts a scan for new releases, a full one (true) or a quick one (false); only collected while one can be started. */
+    val scanNewReleases: SharedFlow<Boolean> = _scanNewReleases.asSharedFlow()
+
     private val _playPause = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     /** Pauses or resumes playback. */
     val playPause: SharedFlow<Unit> = _playPause.asSharedFlow()
@@ -103,7 +107,8 @@ object GlobalShortcuts {
     /**
      * Ctrl+K focuses the search, Ctrl+F the filter of the songs shown, Ctrl+L shows or hides the lyrics, Ctrl+Q
      * the queue, Ctrl+H opens the start page (Cmd on macOS),
-     * F5 and Ctrl+R reload what is shown. Only desktop gets the reload shortcuts, in browsers they reload the page.
+     * F5 and Ctrl+R reload what is shown; on the new releases page F5 scans and Ctrl+F5 does a full scan instead.
+     * Only desktop gets the F5 and Ctrl+R shortcuts, in browsers they reload the page.
      * Tab switches between the sidebar and the main view, unless it moves the focus on from a text field.
      */
     fun onKeyEvent(event: KeyEvent): Boolean {
@@ -113,7 +118,10 @@ object GlobalShortcuts {
         }
         // Taken by the focused element, unless the press makes it to onUnhandledKeyEvent
         if (event.key == Key.Spacebar) spacePressConsumed = true
-        if (event.key == Key.F5 && !event.isCtrlPressed && !event.isMetaPressed && !event.isAltPressed) return requestRefresh()
+        if (event.key == Key.F5 && !event.isAltPressed && !event.isShiftPressed) {
+            val full = event.isCtrlPressed || event.isMetaPressed
+            return requestScanNewReleases(full) || (!full && requestRefresh())
+        }
         if (!event.isCtrlPressed && !event.isMetaPressed) return false
         return when (event.key) {
             Key.K -> {
@@ -204,6 +212,13 @@ object GlobalShortcuts {
 
     fun requestRefresh(): Boolean {
         _refresh.tryEmit(Unit)
+        return true
+    }
+
+    /** Returns false if no scan for new releases can be started here, so F5 reloads what is shown instead. */
+    fun requestScanNewReleases(full: Boolean): Boolean {
+        if (_scanNewReleases.subscriptionCount.value == 0) return false
+        _scanNewReleases.tryEmit(full)
         return true
     }
 
