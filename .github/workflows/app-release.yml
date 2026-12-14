@@ -1,0 +1,99 @@
+# Releases the apps when a v<major>.<minor>.<patch> tag is pushed: builds every target and attaches the results to a
+# GitHub release named after the tag. Desktop installers bundle a JRE and can only be built on the OS they're for,
+# so each OS builds in its own job.
+name: App release
+
+on:
+  push:
+    tags: ['v[0-9]*']
+  # To (re)release an existing tag: Actions → App release → Run workflow, "Use workflow from" the tag
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    if: startsWith(github.ref, 'refs/tags/v')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux
+            os: ubuntu-latest
+            tasks: :desktopApp:packageDeb :desktopApp:packageRpm
+          - name: windows
+            os: windows-latest
+            tasks: :desktopApp:packageMsi
+          - name: macos
+            os: macos-latest
+            tasks: :desktopApp:packageDmg
+          - name: android
+            os: ubuntu-latest
+            tasks: :androidApp:assembleRelease
+    name: Build ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install rpmbuild
+        if: matrix.name == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y rpm
+
+      # The version comes from the tag directly, so the checkout needs no tag history
+      - name: Build
+        run: ./gradlew --no-daemon -PappVersion="${GITHUB_REF_NAME#v}" ${{ matrix.tasks }}
+
+      - name: Collect release files
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          mkdir dist
+          case "${{ matrix.name }}" in
+            linux|windows|macos)
+              cp desktopApp/build/compose/binaries/main/*/* dist/
+              ;;
+            android)
+              cp androidApp/build/outputs/apk/release/androidApp-release.apk "dist/voidcast-$version.apk"
+              ;;
+          esac
+          ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            # Changelog since the previous app release, skipping plugin-v* tags
+            previous=$(gh api "repos/$GH_REPO/tags" --paginate --jq '.[].name' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+              | { cat; echo "$GITHUB_REF_NAME"; } | sort -uV | grep -B1 -xF "$GITHUB_REF_NAME" | grep -vxF "$GITHUB_REF_NAME" || true)
+            gh release create "$GITHUB_REF_NAME" dist/* --title "Voidcast ${GITHUB_REF_NAME#v}" --generate-notes \
+              ${previous:+--notes-start-tag "$previous"}
+          fi
