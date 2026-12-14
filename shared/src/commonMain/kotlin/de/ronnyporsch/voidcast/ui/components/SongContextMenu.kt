@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FileDownloadOff
@@ -221,6 +222,9 @@ val LocalPlaylistEditor = staticCompositionLocalOf<PlaylistEditor?> { null }
 
 /** Adds songs to the player's queue, from the song context menu. */
 val LocalAddToQueue = staticCompositionLocalOf<((List<Song>) -> Unit)?> { null }
+
+/** Shows an album (by its id), from the song context menu. */
+val LocalOpenAlbum = staticCompositionLocalOf<((albumId: String) -> Unit)?> { null }
 
 /** Plays songs right after the current one, from the song context menu. */
 val LocalPlayNext = staticCompositionLocalOf<((List<Song>) -> Unit)?> { null }
@@ -443,6 +447,18 @@ fun SongContextMenu(
                     text = { Text("Playlists with this song") },
                     leadingIcon = { Icon(Icons.Default.LibraryMusic, contentDescription = null) },
                     onClick = { showContainingPlaylists = true },
+                )
+            }
+            val openAlbum = LocalOpenAlbum.current
+            val albumId = songs.singleOrNull()?.albumId?.takeIf { it.isNotBlank() }
+            if (openAlbum != null && albumId != null) {
+                DropdownMenuItem(
+                    text = { Text("Show album") },
+                    leadingIcon = { Icon(Icons.Default.Album, contentDescription = null) },
+                    onClick = {
+                        openAlbum(albumId)
+                        finish()
+                    },
                 )
             }
             if (songDownloads != null) {

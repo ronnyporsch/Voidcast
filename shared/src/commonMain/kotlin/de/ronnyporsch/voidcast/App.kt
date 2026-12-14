@@ -120,6 +120,7 @@ fun App() {
             scope.launch { snackbarHostState.showSnackbar("Added $what to the queue", duration = SnackbarDuration.Short) }
         }
     }
+    val openAlbum: (String) -> Unit = remember { { navigator.push(Screen.AlbumSongs(it)) } }
     val playNext: (List<Song>) -> Unit = remember {
         { songs ->
             playerViewModel.onEvent(PlayerEvent.PlayNext(songs))
@@ -380,6 +381,7 @@ fun App() {
             LocalPlaylistEditor provides playlistEditor,
             LocalAddToQueue provides addToQueue,
             LocalPlayNext provides playNext,
+            LocalOpenAlbum provides openAlbum,
             LocalAlbumSongs provides loadAlbumSongs,
             LocalStreamFormatLookup provides lookUpStreamFormat.takeIf { youTubeCapabilities.available },
             LocalStartRadio provides startRadio.takeIf { youTubeCapabilities.radio },

@@ -19,6 +19,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.DpOffset
+import de.ronnyporsch.voidcast.ui.components.SongContextMenu
 import kotlinx.coroutines.launch
 import de.ronnyporsch.voidcast.getPlatform
 import androidx.compose.ui.graphics.Color
@@ -78,6 +86,11 @@ fun MiniPlayer(
     // Mobile: swipe the song info left/right to skip to the next/previous song.
     val swipeOffset = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
+    // Desktop: right-clicking the song info opens the song's context menu where it got clicked
+    var menuOpen by remember { mutableStateOf(false) }
+    var menuPosition by remember { mutableStateOf(Offset.Zero) }
+    var songInfoHeight by remember { mutableStateOf(0) }
+    val density = LocalDensity.current
     val lyricsButton: @Composable () -> Unit = {
         if (state.lyrics is LyricsState.Loaded) {
             TooltipIconButton(
@@ -167,7 +180,21 @@ fun MiniPlayer(
                                 }
                             }
                         // Desktop: the current song can be dragged onto a playlist, like the songs of a list
-                        else Modifier.songDragSource(enabled = isDraggable) { listOf(song) }
+                        else Modifier
+                            .onSizeChanged { songInfoHeight = it.height }
+                            .pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                                            menuPosition = event.changes.first().position
+                                            event.changes.forEach { it.consume() }
+                                            menuOpen = true
+                                        }
+                                    }
+                                }
+                            }
+                            .songDragSource(enabled = isDraggable) { listOf(song) }
                     ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -213,6 +240,14 @@ fun MiniPlayer(
                 // Mobile: the big player has it
                 if (song.isYouTube) YouTubeIcon(Modifier.padding(start = 8.dp), size = 16.dp)
                 if (!isMobile) FavoriteButton(FavoriteKind.Song, song.id, iconSize = 24.dp)
+
+                // The menu is placed below the song info, so move it up to where it got clicked
+                SongContextMenu(
+                    expanded = menuOpen,
+                    onDismiss = { menuOpen = false },
+                    songs = listOf(song),
+                    offset = with(density) { DpOffset(menuPosition.x.toDp(), (menuPosition.y - songInfoHeight).toDp()) },
+                )
             }
 
             Row(
