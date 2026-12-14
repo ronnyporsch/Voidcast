@@ -37,14 +37,14 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
 
       - name: Install rpmbuild
         if: matrix.name == 'linux'
@@ -60,7 +60,9 @@ jobs:
           mkdir dist
           case "${{ matrix.name }}" in
             linux|windows|macos)
-              cp desktopApp/build/compose/binaries/main/*/* dist/
+              # Only the installers: on macOS the folder also holds the unpacked .app bundle
+              find desktopApp/build/compose/binaries/main -type f \
+                \( -name '*.deb' -o -name '*.rpm' -o -name '*.msi' -o -name '*.dmg' \) -exec cp {} dist/ \;
               ;;
             android)
               cp androidApp/build/outputs/apk/release/androidApp-release.apk "dist/voidcast-$version.apk"
@@ -68,7 +70,7 @@ jobs:
           esac
           ls -l dist
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
           path: dist/*
@@ -78,7 +80,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
