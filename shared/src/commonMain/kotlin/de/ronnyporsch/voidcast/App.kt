@@ -483,6 +483,15 @@ fun App() {
                 else navigator.push(Screen.Queue(QueueTab.Queue))
             }
         }
+        // Ctrl+H opens the start page, like the Home button
+        val goHome = {
+            val home = Screen.Library(LibrarySelection.PlaylistOverview)
+            if (navigator.currentScreen.value != home) navigator.push(home)
+        }
+        val loggedInScreen = currentScreen !is Screen.Login
+        LaunchedEffect(loggedInScreen) {
+            if (loggedInScreen) GlobalShortcuts.goHome.collect { goHome() }
+        }
         // Phones: a video on the player screen goes fullscreen in landscape orientation, like in YouTube's app
         val windowSize = LocalWindowInfo.current.containerSize
         val isLandscape = windowSize.width > windowSize.height
@@ -557,6 +566,15 @@ fun App() {
                             } else if (currentScreen !is Screen.Search) {
                                 navigator.push(Screen.Search)
                             }
+                        }
+                        // Touch screens have the Library tab of the bottom bar instead
+                        if (!isMobile) {
+                            TooltipIconButton(
+                                onClick = goHome,
+                                icon = Icons.Default.Home,
+                                contentDescription = "Home (Ctrl+H)",
+                                tint = SpotifyLightGray,
+                            )
                         }
                         OutlinedTextField(
                             value = searchState.query,

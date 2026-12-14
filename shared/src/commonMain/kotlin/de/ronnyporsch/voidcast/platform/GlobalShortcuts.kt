@@ -61,6 +61,10 @@ object GlobalShortcuts {
     /** Shows or hides the queue; only collected while a song is playing. */
     val toggleQueue: SharedFlow<Unit> = _toggleQueue.asSharedFlow()
 
+    private val _goHome = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** Opens the start page, the overview of the playlists; only collected while logged in. */
+    val goHome: SharedFlow<Unit> = _goHome.asSharedFlow()
+
     private val _scroll = MutableSharedFlow<ScrollCommand>(extraBufferCapacity = 1)
     /** Moves the list of the main view; only collected while there is one. */
     val scroll: SharedFlow<ScrollCommand> = _scroll.asSharedFlow()
@@ -98,7 +102,7 @@ object GlobalShortcuts {
 
     /**
      * Ctrl+K focuses the search, Ctrl+F the filter of the songs shown, Ctrl+L shows or hides the lyrics, Ctrl+Q
-     * the queue (Cmd on macOS),
+     * the queue, Ctrl+H opens the start page (Cmd on macOS),
      * F5 and Ctrl+R reload what is shown. Only desktop gets the reload shortcuts, in browsers they reload the page.
      * Tab switches between the sidebar and the main view, unless it moves the focus on from a text field.
      */
@@ -119,6 +123,7 @@ object GlobalShortcuts {
             Key.F -> requestFilterFocus()
             Key.L -> requestToggleLyrics()
             Key.Q -> requestToggleQueue()
+            Key.H -> requestGoHome()
             Key.R -> requestRefresh()
             else -> false
         }
@@ -259,6 +264,13 @@ object GlobalShortcuts {
     fun requestToggleQueue(): Boolean {
         if (_toggleQueue.subscriptionCount.value == 0) return false
         _toggleQueue.tryEmit(Unit)
+        return true
+    }
+
+    /** Returns false if not logged in, so the shortcut can do what it does otherwise, e.g. the browser's history. */
+    fun requestGoHome(): Boolean {
+        if (_goHome.subscriptionCount.value == 0) return false
+        _goHome.tryEmit(Unit)
         return true
     }
 
