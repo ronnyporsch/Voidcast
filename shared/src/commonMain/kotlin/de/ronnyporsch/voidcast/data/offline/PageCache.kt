@@ -1,6 +1,7 @@
 package de.ronnyporsch.voidcast.data.offline
 
 import de.ronnyporsch.voidcast.domain.model.Album
+import de.ronnyporsch.voidcast.domain.model.Artist
 import de.ronnyporsch.voidcast.domain.model.ArtistInfo
 import de.ronnyporsch.voidcast.domain.model.Song
 import de.ronnyporsch.voidcast.platform.readAppFile
@@ -24,6 +25,8 @@ private data class PageCacheFile(
     val appearsOn: Map<String, List<Album>> = emptyMap(),
     /** The songs of artists, by artist name in lowercase. */
     val artistSongs: Map<String, List<Song>> = emptyMap(),
+    /** The YouTube Music artists of library artists, by artist name in lowercase. */
+    val youTubeArtists: Map<String, Artist> = emptyMap(),
 )
 
 /**
@@ -41,6 +44,7 @@ class PageCache(private val serverKey: () -> String) {
     suspend fun artistInfo(artistId: String): ArtistInfo? = read { artistInfos[artistId] }
     suspend fun appearsOn(artistName: String): List<Album>? = read { appearsOn[artistName.lowercase()] }
     suspend fun artistSongs(artistName: String): List<Song>? = read { artistSongs[artistName.lowercase()] }
+    suspend fun youTubeArtist(artistName: String): Artist? = read { youTubeArtists[artistName.lowercase()] }
 
     suspend fun putAlbum(album: Album) = update { copy(albums = albums.putRecent(album.id, album)) }
     suspend fun putArtistId(name: String, id: String) = update { copy(artistIds = artistIds.putRecent(name.lowercase(), id)) }
@@ -52,6 +56,12 @@ class PageCache(private val serverKey: () -> String) {
         update { copy(appearsOn = appearsOn.putRecent(artistName.lowercase(), albums)) }
     suspend fun putArtistSongs(artistName: String, songs: List<Song>) =
         update { copy(artistSongs = artistSongs.putRecent(artistName.lowercase(), songs)) }
+
+    /** Remembers the YouTube Music artist named like the library artist [artistName], or that there is none. */
+    suspend fun putYouTubeArtist(artistName: String, artist: Artist?) = update {
+        val key = artistName.lowercase()
+        copy(youTubeArtists = if (artist != null) youTubeArtists.putRecent(key, artist) else youTubeArtists - key)
+    }
 
     private fun <V> Map<String, V>.putRecent(key: String, value: V): Map<String, V> {
         if (keys.lastOrNull() == key && this[key] == value) return this

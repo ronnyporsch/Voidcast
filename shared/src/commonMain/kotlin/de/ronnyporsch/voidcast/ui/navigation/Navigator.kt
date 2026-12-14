@@ -84,10 +84,14 @@ class Navigator(initialScreen: Screen = Screen.Login) {
         return true
     }
 
-    /** Replaces the current screen without a way back to it, e.g. switching tabs. It keeps its scroll positions. */
-    fun replace(screen: Screen) {
+    /**
+     * Replaces the current screen without a way back to it, e.g. switching tabs. It keeps its scroll positions if
+     * [keepScrollPositions].
+     */
+    fun replace(screen: Screen, keepScrollPositions: Boolean = true) {
         val current = backStack.last()
-        backStack[backStack.lastIndex] = BackStackEntry(screen, current.id, current.scrollPositions)
+        backStack[backStack.lastIndex] =
+            if (keepScrollPositions) BackStackEntry(screen, current.id, current.scrollPositions) else entry(screen)
         show(backStack.last())
     }
 

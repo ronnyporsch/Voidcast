@@ -3,6 +3,7 @@ package de.ronnyporsch.voidcast.ui.screen.albums
 import androidx.lifecycle.viewModelScope
 import de.ronnyporsch.voidcast.data.offline.OfflineMusicRepository
 import de.ronnyporsch.voidcast.data.youtube.YouTubeService
+import de.ronnyporsch.voidcast.domain.model.Artist
 import de.ronnyporsch.voidcast.domain.model.isYouTubeId
 import de.ronnyporsch.voidcast.getPlatform
 import de.ronnyporsch.voidcast.mvi.MviStore
@@ -12,6 +13,7 @@ import de.ronnyporsch.voidcast.util.newestAlbumsFirst
 import de.ronnyporsch.voidcast.util.newestFirst
 import de.ronnyporsch.voidcast.data.youtube.DownloadStatus
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -30,13 +32,52 @@ class ArtistAlbumsViewModel(
     init {
         if (artistId != null && artistId.isYouTubeId) {
             loadYouTubeArtist(artistId)
+            // Found alongside loading the artist, which takes a moment
+            if (artistName.isNotBlank()) findLibraryArtist(artistName)
         } else if (artistId != null) {
             loadAlbums(artistId)
             loadArtistInfo(artistId)
             loadMusicVideos()
+            findYouTubeArtist()
         } else {
             resolveArtistByName()
             loadMusicVideos()
+            findYouTubeArtist()
+        }
+    }
+
+    /**
+     * The YouTube Music artist of the same name, to switch to: as last found right away, then as searched for. Its
+     * page gets loaded meanwhile, so switching to it shows it right away.
+     */
+    private fun findYouTubeArtist() {
+        if (artistName.isBlank()) return
+        launch {
+            val stored = repository.storedYouTubeArtist(artistName)
+            if (stored != null) setState { copy(otherSourceArtist = otherSourceArtist ?: stored) }
+            youTube.capabilities.first { it.available }
+            stored?.let { youTube.prefetchArtist(it.id) }
+            runCatching { youTube.searchArtists(artistName) }
+                .onSuccess { artists ->
+                    val match = artists.firstOrNull { it.name.equals(artistName, ignoreCase = true) }
+                    setState { copy(otherSourceArtist = match) }
+                    repository.putYouTubeArtist(artistName, match)
+                    match?.let { youTube.prefetchArtist(it.id) }
+                }
+        }
+    }
+
+    /**
+     * The library artist of the same name as the YouTube Music artist, to switch to: as last found right away, then as
+     * the server finds it (which remembers it for the next time).
+     */
+    private fun findLibraryArtist(name: String) {
+        launch {
+            repository.storedArtistId(name)?.let { id ->
+                setState { copy(otherSourceArtist = otherSourceArtist ?: Artist(id = id, name = name)) }
+            }
+            repository.findArtistByName(name)
+                .onSuccess { artist -> setState { copy(otherSourceArtist = artist?.takeIf { it.id.isNotBlank() }) } }
         }
     }
 
@@ -93,6 +134,8 @@ class ArtistAlbumsViewModel(
                     .partition { it.isFullAlbum }
                 youTube.downloadAlbums(if (event.includeSingles) albums + singles else albums)
             }
+            is ArtistAlbumsEvent.SwitchSource ->
+                currentState.otherSourceArtist?.let { emitEffect(ArtistAlbumsEffect.SwitchToArtist(it.id, it.name)) }
         }
     }
 
@@ -137,6 +180,8 @@ class ArtistAlbumsViewModel(
                             isSongsLoading = false,
                         )
                     }
+                    // Unless found by the name the artist was opened with already
+                    if (!page.artist.name.equals(artistName, ignoreCase = true)) findLibraryArtist(page.artist.name)
                     refreshDownloadedAlbums()
                 }
                 .onFailure { setState { copy(error = it.message, isLoading = false, isSongsLoading = false) } }

@@ -90,6 +90,16 @@ class OfflineMusicRepository(
         )
     }
 
+    /** The id of the library artist named [artistName] as last found, see [findArtistByName], without asking the server. */
+    suspend fun storedArtistId(artistName: String): String? =
+        pages.artistId(artistName) ?: library().artist(artistName)?.id?.takeIf { it.isNotBlank() }
+
+    /** The YouTube Music artist named like the library artist [artistName] as last found. */
+    suspend fun storedYouTubeArtist(artistName: String): Artist? = pages.youTubeArtist(artistName)
+
+    /** Remembers the YouTube Music artist named like the library artist [artistName], or that there is none. */
+    suspend fun putYouTubeArtist(artistName: String, artist: Artist?) = pages.putYouTubeArtist(artistName, artist)
+
     /** What [search] finds among the downloaded songs, without asking the server. */
     suspend fun searchStored(query: String): SearchResults = library().search(query)
 

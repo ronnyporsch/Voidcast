@@ -770,6 +770,10 @@ fun App() {
                                         navigator.push(Screen.AlbumSongs(effect.albumId))
                                     is ArtistAlbumsEffect.NavigateToArtist ->
                                         navigator.push(Screen.ArtistAlbums(effect.artistId, effect.artistName))
+                                    is ArtistAlbumsEffect.SwitchToArtist -> navigator.replace(
+                                        Screen.ArtistAlbums(effect.artistId, effect.artistName),
+                                        keepScrollPositions = false,
+                                    )
                                     is ArtistAlbumsEffect.PlaySongs -> playSongs(
                                         playerViewModel, effect.songs, effect.startIndex, effect.shuffle,
                                         PlaybackSource.Artist(screen.artistId, screen.artistName),

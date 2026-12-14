@@ -13,6 +13,7 @@ import de.ronnyporsch.voidcast.ui.components.filtered
 import de.ronnyporsch.voidcast.ui.components.SongFilterField
 import de.ronnyporsch.voidcast.ui.components.FavoriteButton
 import de.ronnyporsch.voidcast.domain.model.FavoriteKind
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
@@ -159,6 +160,9 @@ fun ArtistAlbumsScreen(
                             coverArtId = state.coverArtId,
                             youTubeDownload = if (state.isYouTube && state.canDownload && state.albums.isNotEmpty()) {
                                 { YouTubeArtistDownloadButton(state) { viewModel.onEvent(ArtistAlbumsEvent.DownloadArtist(it)) } }
+                            } else null,
+                            onSwitchSource = if (state.otherSourceArtist != null) {
+                                { viewModel.onEvent(ArtistAlbumsEvent.SwitchSource) }
                             } else null,
                         )
                     }
@@ -360,6 +364,8 @@ private fun ArtistHeader(
     coverArtId: String?,
     /** Downloads a YouTube Music artist into the library. */
     youTubeDownload: (@Composable () -> Unit)? = null,
+    /** Shows the same artist from the other source, the library or YouTube Music; null if it has none. */
+    onSwitchSource: (() -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -399,7 +405,12 @@ private fun ArtistHeader(
             )
         }
 
-        if (artistId?.isYouTubeId == true) YouTubeIcon(Modifier.padding(top = 8.dp), size = 24.dp)
+        val isYouTube = artistId?.isYouTubeId == true
+        if (onSwitchSource != null) {
+            SourceSwitch(isYouTube, onSwitchSource, Modifier.padding(top = 12.dp))
+        } else if (isYouTube) {
+            YouTubeIcon(Modifier.padding(top = 8.dp), size = 24.dp)
+        }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Keeps all songs of the artist on the device for offline playback
@@ -428,6 +439,33 @@ private fun ArtistHeader(
                 color = SpotifyLightGray,
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
+        }
+    }
+}
+
+/** Switches between the artist in the library and on YouTube Music; the one shown is highlighted. */
+@Composable
+private fun SourceSwitch(isYouTube: Boolean, onSwitch: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.height(36.dp)) {
+        for (youTubeOption in listOf(false, true)) {
+            val selected = youTubeOption == isYouTube
+            OutlinedButton(
+                onClick = { if (!selected) onSwitch() },
+                modifier = Modifier.fillMaxHeight(),
+                shape = RoundedCornerShape(0.dp),
+                border = BorderStroke(1.dp, if (selected) AccentColor else SpotifyLightGray.copy(alpha = 0.5f)),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = if (selected) AccentColor else SpotifyLightGray,
+                ),
+                contentPadding = PaddingValues(horizontal = 14.dp),
+            ) {
+                if (youTubeOption) {
+                    YouTubeIcon(Modifier.padding(end = 6.dp), size = 16.dp)
+                    Text("YouTube Music", fontWeight = FontWeight.Bold)
+                } else {
+                    Text("Library", fontWeight = FontWeight.Bold)
+                }
+            }
         }
     }
 }

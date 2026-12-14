@@ -39,6 +39,11 @@ data class ArtistAlbumsState(
     val downloadedAlbumIds: Set<String> = emptySet(),
     /** YouTube Music albums that are about to be downloaded, see [ArtistAlbumsEvent.DownloadArtist]. */
     val pendingAlbumIds: Set<String> = emptySet(),
+    /**
+     * The same artist from the other source: the YouTube Music artist of a library artist, or the library artist of a
+     * YouTube Music artist. Null while unknown or if there is none.
+     */
+    val otherSourceArtist: Artist? = null,
 )
 
 /** Whether this goes under "Albums" rather than "Singles & EPs". Only YouTube Music knows release types. */
@@ -66,12 +71,16 @@ sealed class ArtistAlbumsEvent {
     data class DownloadSong(val request: YouTubeDownloadRequest) : ArtistAlbumsEvent()
     /** Downloads all albums of a YouTube Music artist into the library, and its singles and EPs if [includeSingles]. */
     data class DownloadArtist(val includeSingles: Boolean) : ArtistAlbumsEvent()
+    /** Shows [ArtistAlbumsState.otherSourceArtist] instead of this artist. */
+    data object SwitchSource : ArtistAlbumsEvent()
 }
 
 sealed class ArtistAlbumsEffect {
     data class NavigateToAlbum(val albumId: String) : ArtistAlbumsEffect()
     /** [artistId] is null for an artist only known by name. */
     data class NavigateToArtist(val artistId: String?, val artistName: String) : ArtistAlbumsEffect()
+    /** Shows the artist from the other source in place of this one, see [ArtistAlbumsEvent.SwitchSource]. */
+    data class SwitchToArtist(val artistId: String, val artistName: String) : ArtistAlbumsEffect()
     data class PlaySongs(val songs: List<Song>, val startIndex: Int, val shuffle: Boolean? = null) : ArtistAlbumsEffect()
     /** Plays music videos, which show on the player screen. */
     data class PlayVideos(val videos: List<Song>, val startIndex: Int) : ArtistAlbumsEffect()

@@ -24,6 +24,8 @@ import de.ronnyporsch.voidcast.domain.model.youTubeId
 import de.ronnyporsch.voidcast.domain.model.youTubeVideoId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -38,6 +40,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import kotlinx.coroutines.launch
 
 data class YouTubeCapabilities(
@@ -219,8 +226,45 @@ class YouTubeService(private val connection: MusicServerConnection) {
             page.songs.filter { seenVideoIds.add(it.videoId) }.map { it.toSong() }.also(::checkDownloaded)
     }
 
-    /** [artistId] is a YouTube Music artist id, i.e. with [YOUTUBE_SONG_ID_PREFIX]. */
+    private class ArtistPageEntry(val page: Deferred<YouTubeArtist>, val loaded: TimeMark)
+
+    private val artistPagesMutex = Mutex()
+    /** Artist pages loaded or loading, see [prefetchArtist], by artist id; the most recently loaded last. */
+    private val artistPages = LinkedHashMap<String, ArtistPageEntry>()
+
+    /**
+     * Starts loading the artist [artistId] (see [getArtist]) for opening it soon, e.g. when switching to it, so it then
+     * shows right away.
+     */
+    fun prefetchArtist(artistId: String) {
+        scope.launch { artistPage(artistId) }
+    }
+
+    /**
+     * [artistId] is a YouTube Music artist id, i.e. with [YOUTUBE_SONG_ID_PREFIX]. A page loaded (or loading) in the
+     * last [ARTIST_PAGE_MAX_AGE], e.g. by [prefetchArtist], is used rather than loading it again.
+     */
     suspend fun getArtist(artistId: String): YouTubeArtist {
+        val page = artistPage(artistId)
+        return try {
+            page.await()
+        } catch (e: Exception) {
+            // Loaded again the next time
+            artistPagesMutex.withLock { if (artistPages[artistId]?.page === page) artistPages.remove(artistId) }
+            throw e
+        }
+    }
+
+    private suspend fun artistPage(artistId: String): Deferred<YouTubeArtist> = artistPagesMutex.withLock {
+        artistPages[artistId]?.takeIf { it.loaded.elapsedNow() < ARTIST_PAGE_MAX_AGE }?.let { return@withLock it.page }
+        val page = scope.async { loadArtist(artistId) }
+        artistPages.remove(artistId)
+        artistPages[artistId] = ArtistPageEntry(page, TimeSource.Monotonic.markNow())
+        while (artistPages.size > MAX_ARTIST_PAGES) artistPages.remove(artistPages.keys.first())
+        page
+    }
+
+    private suspend fun loadArtist(artistId: String): YouTubeArtist {
         val channelId = artistId.youTubeId ?: throw IllegalArgumentException("Not a YouTube Music artist: $artistId")
         val page = connection.jellyfinApi.getYouTubeArtist(channelId)
         val artist = Artist(id = artistId, name = page.name, albumCount = page.albums.size, coverArtId = page.thumbnailUrl)
@@ -529,6 +573,10 @@ private fun prefixed(id: String) = if (id.isEmpty()) "" else YOUTUBE_SONG_ID_PRE
 private fun YouTubeArtistDto.toArtist() = Artist(id = prefixed(id), name = name)
 
 private const val MAX_RADIO_PAGES_PER_LOAD = 3
+
+/** How long a loaded artist page is used rather than loading it again, see [YouTubeService.getArtist]. */
+private val ARTIST_PAGE_MAX_AGE = 10.minutes
+private const val MAX_ARTIST_PAGES = 20
 
 private fun YouTubeSongDto.toSong() = Song(
     id = YOUTUBE_SONG_ID_PREFIX + videoId,
