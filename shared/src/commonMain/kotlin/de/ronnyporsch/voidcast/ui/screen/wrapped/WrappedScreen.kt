@@ -89,7 +89,7 @@ import kotlin.math.roundToLong
  * [streamUrl] is that of a song by id; while [queuePlaying] (the user started the queue again), the songs stay quiet.
  */
 @Composable
-fun WrappedScreen(viewModel: WrappedViewModel, streamUrl: (String) -> String, queuePlaying: Boolean, onBack: () -> Unit) {
+fun WrappedScreen(viewModel: WrappedViewModel, streamUrl: (String) -> String, queuePlaying: Boolean) {
     val state by viewModel.state.collectAsState()
     var pickingDays by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -102,9 +102,6 @@ fun WrappedScreen(viewModel: WrappedViewModel, streamUrl: (String) -> String, qu
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = onBack) {
-                Text("←", fontSize = 20.sp, color = MaterialTheme.colorScheme.onBackground)
-            }
             Text(
                 text = "Wrapped",
                 style = MaterialTheme.typography.titleLarge,

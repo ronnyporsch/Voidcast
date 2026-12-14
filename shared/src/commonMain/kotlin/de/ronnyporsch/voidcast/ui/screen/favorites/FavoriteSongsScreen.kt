@@ -32,7 +32,6 @@ import de.ronnyporsch.voidcast.ui.theme.AccentColor
 @Composable
 fun FavoriteSongsScreen(
     songs: List<Song>,
-    onBack: () -> Unit,
     onPlay: (songs: List<Song>, startIndex: Int, shuffle: Boolean?) -> Unit,
     onArtistClick: (String) -> Unit,
     onAlbumClick: (String) -> Unit,
@@ -55,7 +54,6 @@ fun FavoriteSongsScreen(
             .background(MaterialTheme.colorScheme.background),
     ) {
         CollapsingTopBar(
-            onBack = onBack,
             state = headerState,
             title = FAVORITE_SONGS_TITLE,
             image = { modifier -> FavoritesImage(modifier) },

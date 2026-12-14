@@ -50,7 +50,6 @@ import de.ronnyporsch.voidcast.ui.theme.AccentColor
 @Composable
 fun PlaylistDetailScreen(
     viewModel: PlaylistDetailViewModel,
-    onBack: () -> Unit,
     currentSongId: String? = null,
 ) {
     val state by viewModel.state.collectAsState()
@@ -68,7 +67,6 @@ fun PlaylistDetailScreen(
             .playlistDropTarget(state.playlist),
     ) {
         CollapsingTopBar(
-            onBack = onBack,
             state = headerState,
             title = state.playlist?.name.orEmpty(),
             image = { modifier -> CoverArtImage(url = coverArt.getUrl(state.playlist?.coverArtId), modifier = modifier) },

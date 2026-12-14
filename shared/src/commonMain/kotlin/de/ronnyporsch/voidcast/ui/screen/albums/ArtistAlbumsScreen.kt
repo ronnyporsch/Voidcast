@@ -72,7 +72,6 @@ import de.ronnyporsch.voidcast.ui.theme.SpotifyLightGray
 @Composable
 fun ArtistAlbumsScreen(
     viewModel: ArtistAlbumsViewModel,
-    onBack: () -> Unit,
     currentSongId: String? = null,
 ) {
     val state by viewModel.state.collectAsState()
@@ -115,7 +114,6 @@ fun ArtistAlbumsScreen(
             .background(MaterialTheme.colorScheme.background),
     ) {
         CollapsingTopBar(
-            onBack = onBack,
             state = headerState,
             title = state.artistName,
             image = { modifier ->

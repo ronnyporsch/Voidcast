@@ -83,12 +83,9 @@ fun Modifier.collapsingHeaderImage(state: CollapsingHeaderState): Modifier = gra
     transformOrigin = TransformOrigin(0.5f, 1f)
 }
 
-/**
- * Top bar with a back button. Once [state] is collapsed, [image] and [title] slide in next to it.
- */
+/** Top bar into which [image] and [title] slide once [state] is collapsed. */
 @Composable
 fun CollapsingTopBar(
-    onBack: () -> Unit,
     state: CollapsingHeaderState,
     title: String,
     image: @Composable (Modifier) -> Unit,
@@ -96,13 +93,11 @@ fun CollapsingTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            // As high as the title once it slid in, so the list below doesn't move
+            .height(56.dp)
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TextButton(onClick = onBack) {
-            Text("←", fontSize = 20.sp, color = MaterialTheme.colorScheme.onBackground)
-        }
-
         AnimatedVisibility(
             visible = state.isCollapsed,
             enter = fadeIn() + slideInVertically { it / 2 },

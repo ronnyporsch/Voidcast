@@ -34,7 +34,6 @@ import kotlin.math.roundToInt
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
-    onBack: () -> Unit,
     onOpenWrapped: () -> Unit,
 ) {
     val state by viewModel.state.collectAsState()
@@ -75,9 +74,6 @@ fun SettingsScreen(
                 .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = onBack) {
-                Text("\u2190", fontSize = 20.sp, color = MaterialTheme.colorScheme.onBackground)
-            }
             Text(
                 text = "Settings",
                 style = MaterialTheme.typography.titleLarge,

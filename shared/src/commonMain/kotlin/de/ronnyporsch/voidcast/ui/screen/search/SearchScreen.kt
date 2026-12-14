@@ -50,7 +50,6 @@ import de.ronnyporsch.voidcast.ui.theme.SpotifyLightGray
 @Composable
 fun SearchScreen(
     viewModel: SearchViewModel,
-    onBack: () -> Unit,
     currentSongId: String? = null,
 ) {
     val state by viewModel.state.collectAsState()

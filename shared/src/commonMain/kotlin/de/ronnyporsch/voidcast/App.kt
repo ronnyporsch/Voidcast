@@ -549,20 +549,6 @@ fun App() {
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // These screens draw their own back button in their header
-                        val hasOwnBackButton = currentScreen is Screen.ArtistAlbums || currentScreen is Screen.AlbumSongs ||
-                            currentScreen is Screen.PlaylistSongs || currentScreen is Screen.Settings || currentScreen is Screen.Wrapped ||
-                            currentScreen is Screen.FavoriteSongs || currentScreen is Screen.GenreSongs
-                        if (navigator.canGoBack() && !hasOwnBackButton) {
-                            IconButton(onClick = { navigator.pop() }) {
-                                Icon(
-                                    imageVector = Icons.Default.ArrowBack,
-                                    contentDescription = "Back",
-                                    tint = MaterialTheme.colorScheme.onBackground
-                                )
-                            }
-                        }
-
                         val onSearchQueryChange = { query: String ->
                             searchViewModel.onEvent(SearchEvent.QueryChanged(query))
                             // Results only show while there is a query; clearing it goes back
@@ -775,7 +761,6 @@ fun App() {
                         }
                         ArtistAlbumsScreen(
                             viewModel = vm,
-                            onBack = { navigator.pop() },
                             currentSongId = playerState.playback.currentSong?.id
                         )
                     }
@@ -796,7 +781,6 @@ fun App() {
                         }
                         AlbumDetailScreen(
                             viewModel = vm,
-                            onBack = { navigator.pop() },
                             currentSongId = playerState.playback.currentSong?.id
                         )
                     }
@@ -819,7 +803,6 @@ fun App() {
                         }
                         PlaylistDetailScreen(
                             viewModel = vm,
-                            onBack = { navigator.pop() },
                             currentSongId = playerState.playback.currentSong?.id
                         )
                     }
@@ -828,7 +811,6 @@ fun App() {
                         val libraryState by libraryViewModel.state.collectAsState()
                         FavoriteSongsScreen(
                             songs = libraryState.favoriteSongs,
-                            onBack = { navigator.pop() },
                             onPlay = { songs, startIndex, shuffle -> playSongs(playerViewModel, songs, startIndex, shuffle) },
                             onArtistClick = { name -> navigator.push(Screen.ArtistAlbums(null, name)) },
                             onAlbumClick = { navigator.push(Screen.AlbumSongs(it)) },
@@ -840,7 +822,6 @@ fun App() {
                         GenreSongsScreen(
                             genre = screen.genre,
                             repository = repository,
-                            onBack = { navigator.pop() },
                             onPlay = { songs, startIndex, shuffle -> playSongs(playerViewModel, songs, startIndex, shuffle) },
                             onArtistClick = { name -> navigator.push(Screen.ArtistAlbums(null, name)) },
                             onAlbumClick = { navigator.push(Screen.AlbumSongs(it)) },
@@ -877,7 +858,6 @@ fun App() {
                     is Screen.Search -> {
                         SearchScreen(
                             viewModel = searchViewModel,
-                            onBack = { navigator.pop() },
                             currentSongId = playerState.playback.currentSong?.id
                         )
                     }
@@ -933,7 +913,7 @@ fun App() {
                                 }
                             }
                         }
-                        SettingsScreen(vm, onBack = { navigator.pop() }, onOpenWrapped = { navigator.push(Screen.Wrapped) })
+                        SettingsScreen(vm, onOpenWrapped = { navigator.push(Screen.Wrapped) })
                     }
 
                     is Screen.Wrapped -> {
@@ -949,7 +929,6 @@ fun App() {
                             viewModel = vm,
                             streamUrl = repository::getStreamUrl,
                             queuePlaying = playerState.playback.status == PlaybackStatus.Playing,
-                            onBack = { navigator.pop() },
                         )
                     }
                 }

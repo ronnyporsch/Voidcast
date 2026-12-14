@@ -37,7 +37,6 @@ import de.ronnyporsch.voidcast.ui.theme.AccentColor
 fun GenreSongsScreen(
     genre: Genre,
     repository: MusicRepository,
-    onBack: () -> Unit,
     onPlay: (songs: List<Song>, startIndex: Int, shuffle: Boolean?) -> Unit,
     onArtistClick: (String) -> Unit,
     onAlbumClick: (String) -> Unit,
@@ -72,7 +71,6 @@ fun GenreSongsScreen(
             .background(MaterialTheme.colorScheme.background),
     ) {
         CollapsingTopBar(
-            onBack = onBack,
             state = headerState,
             title = genre.name,
             image = { modifier -> GenreImage(modifier) },

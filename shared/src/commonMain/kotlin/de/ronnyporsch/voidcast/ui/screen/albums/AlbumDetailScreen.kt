@@ -54,7 +54,6 @@ import de.ronnyporsch.voidcast.ui.theme.AccentColor
 @Composable
 fun AlbumDetailScreen(
     viewModel: AlbumDetailViewModel,
-    onBack: () -> Unit,
     currentSongId: String? = null,
 ) {
     val state by viewModel.state.collectAsState()
@@ -70,7 +69,6 @@ fun AlbumDetailScreen(
             .background(MaterialTheme.colorScheme.background),
     ) {
         CollapsingTopBar(
-            onBack = onBack,
             state = headerState,
             title = state.album?.name.orEmpty(),
             image = { modifier -> CoverArtImage(url = coverArt.getUrl(state.album?.coverArtId), modifier = modifier) },
