@@ -18,6 +18,8 @@ data class ArtistAlbumsState(
     val appearsOnAlbums: List<Album> = emptyList(),
     val songs: List<Song> = emptyList(),
     val similarArtists: List<Artist> = emptyList(),
+    /** The artist's own genres, as the server tells. */
+    val artistGenres: List<String> = emptyList(),
     val isLoading: Boolean = false,
     val isSongsLoading: Boolean = false,
     /** What is shown is stored on the device, while the server's version is still loading. */

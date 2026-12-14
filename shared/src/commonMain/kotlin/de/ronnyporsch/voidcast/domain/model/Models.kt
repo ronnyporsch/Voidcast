@@ -27,6 +27,8 @@ data class ArtistInfo(
     val largeImageUrl: String? = null,
     /** Artists the server deems similar; on Subsonic and Jellyfin servers only those in the library. */
     val similarArtists: List<Artist> = emptyList(),
+    /** The artist's own genres, as the server's metadata tells; Subsonic servers don't. */
+    val genres: List<String> = emptyList(),
 )
 
 @Serializable

@@ -49,6 +49,7 @@ class JellyfinMusicRepository(
                 biography = artist.overview?.takeIf { it.isNotBlank() },
                 largeImageUrl = imageType?.let { api.getImageUrl(artistId, null, it) },
                 similarArtists = similar.await(),
+                genres = artist.genres,
             )
         }
     }

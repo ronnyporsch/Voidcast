@@ -190,6 +190,7 @@ class ArtistAlbumsViewModel(
                 biography = biography ?: stored.info?.biography,
                 largeImageUrl = largeImageUrl ?: stored.info?.largeImageUrl,
                 similarArtists = similarArtists.ifEmpty { stored.info?.similarArtists.orEmpty() },
+                artistGenres = artistGenres.ifEmpty { stored.info?.genres.orEmpty() },
                 isLoading = false,
                 isSongsLoading = stored.songs.isEmpty() && isSongsLoading,
                 isRefreshing = true,
@@ -223,6 +224,7 @@ class ArtistAlbumsViewModel(
                             biography = info.biography,
                             largeImageUrl = info.largeImageUrl,
                             similarArtists = info.similarArtists,
+                            artistGenres = info.genres,
                         )
                     }
                 }

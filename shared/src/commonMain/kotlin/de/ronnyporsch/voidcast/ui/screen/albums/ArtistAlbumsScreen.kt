@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -170,6 +171,7 @@ fun ArtistAlbumsScreen(
                             biography = state.biography,
                             // YouTube Music only lists an artist's top songs
                             songTotals = if (state.isYouTube) null else state.songs.formatTotals(),
+                            genres = state.artistGenres,
                             headerState = headerState,
                             songs = state.songs,
                             coverArtId = state.coverArtId,
@@ -345,6 +347,7 @@ private fun ArtistHeader(
     imageUrl: String?,
     biography: String?,
     songTotals: String?,
+    genres: List<String>,
     headerState: CollapsingHeaderState,
     /** The artist's songs as far as loaded, for downloading them. */
     songs: List<Song>,
@@ -378,6 +381,16 @@ private fun ArtistHeader(
 
         if (songTotals != null) {
             Text(text = songTotals, style = MaterialTheme.typography.bodySmall)
+        }
+
+        if (genres.isNotEmpty()) {
+            Text(
+                text = genres.joinToString(" \u2022 "),
+                style = MaterialTheme.typography.bodySmall,
+                color = SpotifyLightGray,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 4.dp, start = 8.dp, end = 8.dp),
+            )
         }
 
         if (artistId?.isYouTubeId == true) YouTubeIcon(Modifier.padding(top = 8.dp), size = 24.dp)
