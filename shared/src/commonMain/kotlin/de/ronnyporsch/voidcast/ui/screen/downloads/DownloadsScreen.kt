@@ -1,5 +1,6 @@
 package de.ronnyporsch.voidcast.ui.screen.downloads
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -10,7 +11,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Downloading
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -306,26 +306,67 @@ private fun SectionHeader(text: String) {
 }
 
 /**
- * Opens the [DownloadsScreen], green while it is shown or something is downloading. Shown where songs can be
- * downloaded for offline playback, otherwise once something got downloaded from YouTube Music.
+ * Opens the [DownloadsScreen], green while it is shown or something is downloading. While something downloads, a ring
+ * around the icon shows how many of the songs downloading since the last idle moment are done. Shown where songs can
+ * be downloaded for offline playback, otherwise once something got downloaded from YouTube Music.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DownloadsButton(youTube: YouTubeService, deviceDownloads: PlaylistDownloads?, isOpen: Boolean, onClick: () -> Unit) {
     val songs by youTube.requestedSongs.collectAsState()
     val downloads by youTube.downloads.collectAsState()
+    // YouTube Music albums whose songs are still being looked up
+    val pendingAlbums by youTube.pendingAlbumDownloads.collectAsState()
     val transferring by (deviceDownloads?.downloadingSongIds ?: remember { MutableStateFlow(emptySet<String>()) })
         .collectAsState()
     // Between two songs none is transferring, but the next one is queued
     val queued by (deviceDownloads?.queuedSongIds ?: remember { MutableStateFlow(emptySet<String>()) })
         .collectAsState()
     if (songs.isEmpty() && deviceDownloads == null) return
-    val running = transferring.isNotEmpty() || queued.isNotEmpty() || songs.any { downloads[it.id] == DownloadStatus.InProgress }
-    TooltipIconButton(
-        onClick = onClick,
-        icon = if (running) Icons.Default.Downloading else Icons.Default.Download,
-        contentDescription = "Downloads",
-        tint = if (isOpen || running) AccentColor else SpotifyLightGray,
-    )
+
+    // Prefixed, as a song can be downloaded from YouTube Music and to the device at once
+    val active = buildSet {
+        songs.forEach { if (downloads[it.id] == DownloadStatus.InProgress) add("yt:${it.id}") }
+        transferring.forEach { add("device:$it") }
+        queued.forEach { add("device:$it") }
+    }
+    val running = active.isNotEmpty() || pendingAlbums.isNotEmpty()
+    // All songs that were downloading since nothing was, to tell how far the downloads got
+    // (Not state: it only changes along with the flows above, which recompose this anyway)
+    val batch = remember { mutableSetOf<String>() }
+    if (running) batch += active else batch.clear()
+    val done = (batch - active).size
+
+    val tint = if (isOpen || running) AccentColor else SpotifyLightGray
+    if (!running) {
+        TooltipIconButton(onClick = onClick, icon = Icons.Default.Download, contentDescription = "Downloads", tint = tint)
+        return
+    }
+    val description = if (batch.isEmpty()) "Downloads: preparing" else "Downloads: $done of ${batch.size} songs"
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = { PlainTooltip { Text(description) } },
+        state = rememberTooltipState(),
+    ) {
+        IconButton(onClick = onClick) {
+            Box(contentAlignment = Alignment.Center) {
+                if (batch.isEmpty()) {
+                    // Nothing to count yet
+                    CircularProgressIndicator(modifier = Modifier.size(28.dp), color = AccentColor, strokeWidth = 2.dp)
+                } else {
+                    val progress by animateFloatAsState(done.toFloat() / batch.size)
+                    CircularProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.size(28.dp),
+                        color = AccentColor,
+                        trackColor = SpotifyLightGray.copy(alpha = 0.3f),
+                        strokeWidth = 2.dp,
+                    )
+                }
+                Icon(Icons.Default.Download, contentDescription = description, modifier = Modifier.size(16.dp), tint = tint)
+            }
+        }
+    }
 }
 
 /** E.g. "2 downloading • 5 done • 1 failed". */
