@@ -7,9 +7,6 @@ data class SettingsState(
     val serverUrl: String = "",
     val username: String = "",
     val password: String = "",
-    val allowUntrustedCertificate: Boolean = false,
-    /** SHA-256 of the certificate the server is trusted with, if [allowUntrustedCertificate]; null if none yet. */
-    val certificateFingerprint: String? = null,
     val gaplessEnabled: Boolean = false,
     val crossfadeEnabled: Boolean = false,
     val crossfadeDurationSeconds: Int = 5,
@@ -40,7 +37,6 @@ sealed class SettingsEvent {
     data class ServerUrlChanged(val url: String) : SettingsEvent()
     data class UsernameChanged(val username: String) : SettingsEvent()
     data class PasswordChanged(val password: String) : SettingsEvent()
-    data class AllowUntrustedCertificateToggled(val allow: Boolean) : SettingsEvent()
     data class GaplessToggled(val enabled: Boolean) : SettingsEvent()
     data class CrossfadeToggled(val enabled: Boolean) : SettingsEvent()
     data class CrossfadeDurationChanged(val seconds: Int) : SettingsEvent()

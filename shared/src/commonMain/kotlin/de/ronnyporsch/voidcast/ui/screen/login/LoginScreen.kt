@@ -20,7 +20,6 @@ import androidx.compose.ui.unit.sp
 import de.ronnyporsch.voidcast.AppVersion
 import de.ronnyporsch.voidcast.ui.components.ServerTypeSelector
 import de.ronnyporsch.voidcast.ui.components.UnencryptedConnectionWarning
-import de.ronnyporsch.voidcast.ui.components.UntrustedCertificateSwitch
 import de.ronnyporsch.voidcast.ui.components.urlPlaceholder
 import de.ronnyporsch.voidcast.ui.theme.AccentColor
 import de.ronnyporsch.voidcast.ui.theme.SpotifyLightGray
@@ -121,12 +120,6 @@ fun LoginScreen(viewModel: LoginViewModel) {
                     focusedLabelColor = AccentColor,
                 ),
                 shape = RoundedCornerShape(0.dp),
-            )
-
-            UntrustedCertificateSwitch(
-                checked = state.allowUntrustedCertificate,
-                onCheckedChange = { viewModel.onEvent(LoginEvent.AllowUntrustedCertificateToggled(it)) },
-                fingerprint = state.certificateFingerprint,
             )
 
             if (state.error != null) {

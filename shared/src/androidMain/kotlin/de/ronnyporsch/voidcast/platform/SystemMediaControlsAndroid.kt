@@ -94,7 +94,7 @@ class PlaybackService : MediaLibraryService() {
         val sessionActivity = PendingIntent.getActivity(
             this, 0, launchIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        // Cover art goes through the app's HTTP client, so it works with an allowed untrusted certificate;
+        // Cover art goes through the app's HTTP client, so the token is sent as a header;
         // downloaded covers are local files, which the default data source reads itself
         val bitmapLoader = CacheBitmapLoader(
             DataSourceBitmapLoader(

@@ -14,7 +14,6 @@ actual fun saveSettings(settings: AppSettings) {
     storage.setItem("accessToken", settings.accessToken)
     storage.setItem("jellyfinUserId", settings.jellyfinUserId)
     storage.setItem("subsonicSalt", settings.subsonicSalt)
-    storage.setItem("allowUntrustedCertificate", settings.allowUntrustedCertificate.toString())
     storage.setItem("gaplessEnabled", settings.playback.gaplessEnabled.toString())
     storage.setItem("crossfadeEnabled", settings.playback.crossfadeEnabled.toString())
     storage.setItem("crossfadeDurationSeconds", settings.playback.crossfadeDurationSeconds.toString())
@@ -37,7 +36,6 @@ actual fun loadSettings(): AppSettings? {
         accessToken = storage.getItem("accessToken") ?: "",
         jellyfinUserId = storage.getItem("jellyfinUserId") ?: "",
         subsonicSalt = storage.getItem("subsonicSalt") ?: "",
-        allowUntrustedCertificate = storage.getItem("allowUntrustedCertificate")?.toBooleanStrictOrNull() ?: false,
         playback = PlaybackSettings(
             gaplessEnabled = storage.getItem("gaplessEnabled")?.toBooleanStrictOrNull() ?: false,
             crossfadeEnabled = storage.getItem("crossfadeEnabled")?.toBooleanStrictOrNull() ?: false,

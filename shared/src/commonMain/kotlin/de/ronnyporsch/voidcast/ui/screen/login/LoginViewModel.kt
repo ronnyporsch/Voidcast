@@ -17,8 +17,6 @@ class LoginViewModel(
             serverType = saved.serverType,
             serverUrl = saved.serverUrl,
             username = saved.username,
-            allowUntrustedCertificate = saved.allowUntrustedCertificate,
-            certificateFingerprint = saved.certificateFingerprint.takeIf { saved.allowUntrustedCertificate },
         )
     }
 ) {
@@ -29,11 +27,6 @@ class LoginViewModel(
             is LoginEvent.ServerUrlChanged -> setState { copy(serverUrl = event.url, error = null) }
             is LoginEvent.UsernameChanged -> setState { copy(username = event.username, error = null) }
             is LoginEvent.PasswordChanged -> setState { copy(password = event.password, error = null) }
-            is LoginEvent.AllowUntrustedCertificateToggled -> {
-                // Turning it on (again) trusts the certificate the server shows at the next connection
-                connection.forgetCertificate()
-                setState { copy(allowUntrustedCertificate = event.allow, certificateFingerprint = null, error = null) }
-            }
             is LoginEvent.ConnectClicked -> connect()
         }
     }
@@ -54,7 +47,6 @@ class LoginViewModel(
                     state.serverUrl,
                     state.username,
                     state.password,
-                    state.allowUntrustedCertificate,
                 )
                 setState { copy(isLoading = false) }
                 emitEffect(LoginEffect.NavigateToLibrary)

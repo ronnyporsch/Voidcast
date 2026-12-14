@@ -24,7 +24,6 @@ import de.ronnyporsch.voidcast.ui.components.RememberScrollPosition
 import de.ronnyporsch.voidcast.ui.components.VerticalScrollbar
 import de.ronnyporsch.voidcast.ui.components.ServerTypeSelector
 import de.ronnyporsch.voidcast.ui.components.UnencryptedConnectionWarning
-import de.ronnyporsch.voidcast.ui.components.UntrustedCertificateSwitch
 import de.ronnyporsch.voidcast.ui.components.urlPlaceholder
 import de.ronnyporsch.voidcast.ui.theme.AccentColor
 import de.ronnyporsch.voidcast.ui.theme.SpotifyLightGray
@@ -133,12 +132,6 @@ fun SettingsScreen(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     colors = settingsTextFieldColors(),
                     shape = RoundedCornerShape(0.dp),
-                )
-
-                UntrustedCertificateSwitch(
-                    checked = state.allowUntrustedCertificate,
-                    onCheckedChange = { viewModel.onEvent(SettingsEvent.AllowUntrustedCertificateToggled(it)) },
-                    fingerprint = state.certificateFingerprint,
                 )
 
                 if (state.error != null) {

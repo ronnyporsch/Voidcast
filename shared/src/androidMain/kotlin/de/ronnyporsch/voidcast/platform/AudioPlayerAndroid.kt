@@ -24,7 +24,7 @@ class AudioPlayerAndroid : AudioPlayer {
 
     private val lazyPlayer = lazy {
         val context = AppContextHolder.context
-        // Streams over OkHttp, so a self-signed server certificate can be accepted. The server only answers once it has
+        // Streams over OkHttp, so offline mode and the token in the header apply. The server only answers once it has
         // downloaded a YouTube video, which may take longer than OkHttp's default timeout of 10 s
         val httpClient = sharedOkHttpClient.newBuilder().readTimeout(2, TimeUnit.MINUTES).build()
         val dataSourceFactory = DefaultDataSource.Factory(context, OkHttpDataSource.Factory(httpClient))
