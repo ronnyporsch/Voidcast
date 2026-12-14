@@ -17,6 +17,8 @@ data class ArtistAlbumsState(
     val albums: List<Album> = emptyList(),
     val appearsOnAlbums: List<Album> = emptyList(),
     val songs: List<Song> = emptyList(),
+    /** The artist's music videos in the server's libraries (as songs with [Song.isVideo]). */
+    val musicVideos: List<Song> = emptyList(),
     val similarArtists: List<Artist> = emptyList(),
     /** The artist's own genres, as the server tells. */
     val artistGenres: List<String> = emptyList(),
@@ -55,6 +57,10 @@ sealed class ArtistAlbumsEvent {
     /** Shift-click: adds the songs from the one at [index] to the nearest selected one to the selection. */
     data class SongRangeSelected(val index: Int) : ArtistAlbumsEvent()
     data object PlayAllSongs : ArtistAlbumsEvent()
+    /** Plays [videos] (the music videos shown) from the one at [index]. */
+    data class MusicVideoClicked(val videos: List<Song>, val index: Int) : ArtistAlbumsEvent()
+    /** One of the artists a music video credits, by name. */
+    data class ArtistNameClicked(val name: String) : ArtistAlbumsEvent()
     data object ShuffleAllSongs : ArtistAlbumsEvent()
     /** Downloads a YouTube Music song into the library. */
     data class DownloadSong(val request: YouTubeDownloadRequest) : ArtistAlbumsEvent()
@@ -64,6 +70,9 @@ sealed class ArtistAlbumsEvent {
 
 sealed class ArtistAlbumsEffect {
     data class NavigateToAlbum(val albumId: String) : ArtistAlbumsEffect()
-    data class NavigateToArtist(val artistId: String, val artistName: String) : ArtistAlbumsEffect()
+    /** [artistId] is null for an artist only known by name. */
+    data class NavigateToArtist(val artistId: String?, val artistName: String) : ArtistAlbumsEffect()
     data class PlaySongs(val songs: List<Song>, val startIndex: Int, val shuffle: Boolean? = null) : ArtistAlbumsEffect()
+    /** Plays music videos, which show on the player screen. */
+    data class PlayVideos(val videos: List<Song>, val startIndex: Int) : ArtistAlbumsEffect()
 }

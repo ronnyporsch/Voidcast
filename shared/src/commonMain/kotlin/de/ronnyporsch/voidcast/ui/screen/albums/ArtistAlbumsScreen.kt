@@ -6,6 +6,9 @@ import de.ronnyporsch.voidcast.domain.model.isYouTubeId
 import de.ronnyporsch.voidcast.ui.components.YouTubeIcon
 import androidx.compose.runtime.saveable.rememberSaveable
 import de.ronnyporsch.voidcast.ui.components.matching
+import de.ronnyporsch.voidcast.ui.components.matchingSongs
+import de.ronnyporsch.voidcast.ui.screen.videos.MusicVideoCard
+import de.ronnyporsch.voidcast.getPlatform
 import de.ronnyporsch.voidcast.ui.components.filtered
 import de.ronnyporsch.voidcast.ui.components.SongFilterField
 import de.ronnyporsch.voidcast.ui.components.FavoriteButton
@@ -83,6 +86,10 @@ fun ArtistAlbumsScreen(
     // Library albums all go under "Albums"
     val (albums, singles) = state.albums.matching(query) { matches(it.name) }.partition { it.isFullAlbum }
     val appearsOnAlbums = state.appearsOnAlbums.matching(query) { matches(it.name, it.artist) }
+    val musicVideos = remember(state.musicVideos, query) { state.musicVideos.matchingSongs(query) }
+    // Desktop: a click selects a video, a double-click plays it
+    var selectedVideoId by remember { mutableStateOf<String?>(null) }
+    val isMobile = remember { getPlatform().isMobile }
     // In the order they are shown, for selecting ranges of them
     val shownAlbums = albums + singles + appearsOnAlbums
     // The songs matching the search, with their positions among all of them, which the events refer to
@@ -208,6 +215,30 @@ fun ArtistAlbumsScreen(
                             ) {
                                 AlbumCard(album, downloaded = album.id in state.downloadedAlbumIds)
                             }
+                        }
+                    }
+
+                    if (musicVideos.isNotEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                text = "Music videos",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+                            )
+                        }
+
+                        itemsIndexed(musicVideos, key = { _, video -> "video:${video.id}" }) { index, video ->
+                            val play = { viewModel.onEvent(ArtistAlbumsEvent.MusicVideoClicked(musicVideos, index)) }
+                            MusicVideoCard(
+                                video = video,
+                                isPlaying = video.id == currentSongId,
+                                isSelected = video.id == selectedVideoId,
+                                onClick = { if (isMobile) play() else selectedVideoId = video.id },
+                                onDoubleClick = if (isMobile) null else play,
+                                onArtistClick = { viewModel.onEvent(ArtistAlbumsEvent.ArtistNameClicked(it)) },
+                                modifier = Modifier.padding(8.dp),
+                            )
                         }
                     }
 

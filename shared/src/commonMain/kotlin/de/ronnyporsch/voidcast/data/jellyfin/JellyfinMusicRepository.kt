@@ -302,6 +302,21 @@ class JellyfinMusicRepository(
         ).items.map { it.toSong() }
     }
 
+    override suspend fun getArtistMusicVideos(artistName: String): Result<List<Song>> = runCatching {
+        if (artistName.isBlank()) return@runCatching emptyList()
+        api.getItems(
+            mapOf(
+                "includeItemTypes" to "MusicVideo",
+                "recursive" to true,
+                // By name: videos credit artists by name, also those without albums in the music library
+                "artists" to artistName,
+                "sortBy" to "SortName",
+                "fields" to "Genres,DateCreated",
+                "enableUserData" to false,
+            )
+        ).items.map { it.toSong() }
+    }
+
     // The original file: unlike a transcode it can be seeked in, and the players decode the usual video formats
     override fun getVideoUrl(song: Song, maxHeight: Int): String? =
         if (song.isVideo) api.getVideoStreamUrl(song.id) else null

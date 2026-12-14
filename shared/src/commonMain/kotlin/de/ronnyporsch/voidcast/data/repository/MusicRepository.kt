@@ -87,6 +87,9 @@ interface MusicRepository {
      */
     suspend fun getMusicVideos(libraryId: String? = null): Result<List<Song>> = Result.success(emptyList())
 
+    /** The music videos of the artist [artistName], from all libraries; empty if the server has none. */
+    suspend fun getArtistMusicVideos(artistName: String): Result<List<Song>> = Result.success(emptyList())
+
     /** URL of the song's video with sound in the highest resolution up to [maxHeight]; null if it has none. */
     fun getVideoUrl(song: Song, maxHeight: Int): String? = null
 

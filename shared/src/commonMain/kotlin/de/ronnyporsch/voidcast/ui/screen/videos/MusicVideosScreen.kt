@@ -198,17 +198,18 @@ private fun EmptyText(text: String) {
 
 /** Thumbnail with the length of the video, its title and artists. */
 @Composable
-private fun MusicVideoCard(
+internal fun MusicVideoCard(
     video: Song,
     isPlaying: Boolean,
     isSelected: Boolean,
     onClick: () -> Unit,
     onDoubleClick: (() -> Unit)?,
     onArtistClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val coverArt = LocalCoverArtUrlProvider.current
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .background(if (isSelected) SelectionColor else Color.Transparent)
             .combinedClickable(onClick = onClick, onDoubleClick = onDoubleClick),

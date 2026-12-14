@@ -756,6 +756,11 @@ fun App() {
                                         playerViewModel, effect.songs, effect.startIndex, effect.shuffle,
                                         PlaybackSource.Artist(screen.artistId, screen.artistName),
                                     )
+                                    is ArtistAlbumsEffect.PlayVideos -> {
+                                        playSongs(playerViewModel, effect.videos, effect.startIndex, null)
+                                        // Where the picture shows
+                                        navigator.push(Screen.Player)
+                                    }
                                 }
                             }
                         }

@@ -33,8 +33,18 @@ class ArtistAlbumsViewModel(
         } else if (artistId != null) {
             loadAlbums(artistId)
             loadArtistInfo(artistId)
+            loadMusicVideos()
         } else {
             resolveArtistByName()
+            loadMusicVideos()
+        }
+    }
+
+    /** Music videos credit artists by name, so they are found also for artists that aren't in the music library. */
+    private fun loadMusicVideos() {
+        launch {
+            repository.getArtistMusicVideos(artistName)
+                .onSuccess { setState { copy(musicVideos = it) } }
         }
     }
 
@@ -59,6 +69,14 @@ class ArtistAlbumsViewModel(
             is ArtistAlbumsEvent.SongDoubleClicked -> {
                 setState { copy(selectedSongIds = setOf(event.song.id)) }
                 emitEffect(ArtistAlbumsEffect.PlaySongs(state.value.songs, event.index))
+            }
+            is ArtistAlbumsEvent.MusicVideoClicked ->
+                emitEffect(ArtistAlbumsEffect.PlayVideos(event.videos, event.index))
+            is ArtistAlbumsEvent.ArtistNameClicked -> {
+                // The videos all credit this artist
+                if (!event.name.equals(currentState.artistName, ignoreCase = true)) {
+                    emitEffect(ArtistAlbumsEffect.NavigateToArtist(null, event.name))
+                }
             }
             is ArtistAlbumsEvent.PlayAllSongs -> {
                 val songs = state.value.songs
