@@ -39,7 +39,9 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import de.ronnyporsch.voidcast.data.repository.MusicRepository
+import de.ronnyporsch.voidcast.domain.model.Album
 import de.ronnyporsch.voidcast.domain.model.Song
+import de.ronnyporsch.voidcast.domain.model.isYouTubeId
 import de.ronnyporsch.voidcast.domain.model.youTubeUrl
 import de.ronnyporsch.voidcast.ui.LocalMusicRepository
 import de.ronnyporsch.voidcast.getPlatform
@@ -240,6 +242,8 @@ class SelectionBarContent(
     val onClear: () -> Unit,
     val onRemoveFromPlaylist: (() -> Unit)?,
     val showFavorites: Boolean,
+    /** The selected albums, if albums are selected. */
+    val albums: List<Album> = emptyList(),
 )
 
 /** Where screens put their [TouchSelectionBar]; the app shows it in place of the bottom navigation. */
@@ -263,6 +267,8 @@ fun TouchSelectionBar(
     songs: suspend () -> List<Song>,
     onRemoveFromPlaylist: (() -> Unit)? = null,
     showFavorites: Boolean = true,
+    /** The selected albums, if albums are selected rather than songs. */
+    albums: List<Album> = emptyList(),
 ) {
     val host = LocalSelectionBarHost.current
     if (host == null || !selection.isEnabled) return
@@ -274,6 +280,7 @@ fun TouchSelectionBar(
             onClear = selection::clear,
             onRemoveFromPlaylist = onRemoveFromPlaylist,
             showFavorites = showFavorites,
+            albums = albums,
         )
     } else null
     SideEffect { host.set(owner, content) }
@@ -425,6 +432,8 @@ fun SelectionActionBar(content: SelectionBarContent) {
                 onRemoveFromPlaylist = content.onRemoveFromPlaylist,
                 showFavorites = content.showFavorites,
                 onActionDone = { currentContent.onClear() },
+                youTubeAlbum = content.albums.singleOrNull()?.takeIf { it.id.isYouTubeId },
+                youTubeAlbums = content.albums.takeIf { albums -> albums.all { it.id.isYouTubeId } }.orEmpty(),
             )
         }
     }

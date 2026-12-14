@@ -96,7 +96,7 @@ fun rememberAlbumTouchSelection(
 @Composable
 fun AlbumTouchSelectionBar(selection: TouchSelection<Album>) {
     val loadSongs = LocalAlbumSongs.current ?: return
-    TouchSelectionBar(selection, songs = { loadSongs(selection.selectedItems) }, showFavorites = false)
+    TouchSelectionBar(selection, songs = { loadSongs(selection.selectedItems) }, showFavorites = false, albums = selection.selectedItems)
 }
 
 /**
@@ -223,6 +223,7 @@ fun SelectableAlbum(
             },
             showFavorites = false,
             youTubeAlbum = menuAlbums?.singleOrNull()?.takeIf { it.id.isYouTubeId },
+            youTubeAlbums = menuAlbums.orEmpty().takeIf { albums -> albums.all { it.id.isYouTubeId } }.orEmpty(),
         )
     }
 }

@@ -73,6 +73,15 @@ sealed class DownloadStatus {
 }
 
 /**
+ * How far downloading an album into the library got (see [YouTubeService.downloadAlbums]): [done] of its [total]
+ * songs are in the library, [failed] couldn't be downloaded. [total] is 0 while the album waits for its turn.
+ */
+data class AlbumDownloadProgress(val done: Int, val failed: Int, val total: Int, val isRunning: Boolean) {
+    val fraction: Float get() = if (total > 0) done.toFloat() / total else 0f
+    val isComplete: Boolean get() = !isRunning && total > 0 && done >= total
+}
+
+/**
  * A YouTube Music [song] to download into the library, tagged with its (possibly edited) title, artists, album and
  * genre. Only the part from [startTime] to [endTime] (in seconds) gets downloaded, e.g. without a video's intro; null
  * keeps the start or end. [albumArtists] replace the album artists YouTube Music tells, if the server can do that
@@ -141,6 +150,24 @@ class YouTubeService(private val connection: MusicServerConnection) {
     private val _pendingAlbumDownloads = MutableStateFlow<Set<String>>(emptySet())
     /** Ids of the albums [downloadAlbums] still has to request the songs of. */
     val pendingAlbumDownloads: StateFlow<Set<String>> = _pendingAlbumDownloads.asStateFlow()
+
+    /** Song ids of the albums [downloadAlbums] requested the songs of in this session, by album id. */
+    private val albumSongs = MutableStateFlow<Map<String, List<String>>>(emptyMap())
+
+    /** The progress of the albums [downloadAlbums] was asked for in this session, by album id. */
+    val albumDownloads: Flow<Map<String, AlbumDownloadProgress>> =
+        combine(albumSongs, _pendingAlbumDownloads, _downloads) { albums, pending, downloads ->
+            val progress = albums.mapValues { (_, songIds) ->
+                val statuses = songIds.map { downloads[it] }
+                AlbumDownloadProgress(
+                    done = statuses.count { it is DownloadStatus.Done || it == DownloadStatus.InLibrary },
+                    failed = statuses.count { it is DownloadStatus.Failed },
+                    total = songIds.size,
+                    isRunning = statuses.any { it == null || it == DownloadStatus.InProgress },
+                )
+            }
+            progress + pending.associateWith { AlbumDownloadProgress(done = 0, failed = 0, total = 0, isRunning = true) }
+        }
 
     private val _albumDownloadFailures = MutableSharedFlow<List<Album>>(extraBufferCapacity = 16)
     /** The albums of a [downloadAlbums] call whose songs couldn't be looked up, so they didn't get downloaded. */
@@ -411,7 +438,7 @@ class YouTubeService(private val connection: MusicServerConnection) {
      * Downloads all songs of the YouTube Music [albums] (e.g. all of an artist) into the server's library, one album
      * after another; their songs get looked up where they aren't known yet. Songs on several of the albums are
      * downloaded for the first one. [albumName] and [albumArtists] replace YouTube Music's tags, see
-     * [YouTubeDownloadRequest]. [pendingAlbumDownloads] and [downloads] report the progress, [albumDownloadFailures]
+     * [YouTubeDownloadRequest]. [albumDownloads] and [downloads] report the progress, [albumDownloadFailures]
      * the albums that couldn't be looked up.
      */
     fun downloadAlbums(albums: List<Album>, albumName: String? = null, albumArtists: List<String>? = null) {
@@ -430,6 +457,8 @@ class YouTubeService(private val connection: MusicServerConnection) {
                     }
                     // Not to download again what is in the library already
                     markDownloaded(songs.mapNotNull { song -> song.youTubeVideoId?.takeIf { _downloads.value[song.id] == null } })
+                    // Unavailable songs can't be downloaded, so they don't count
+                    albumSongs.update { it + (album.id to songs.filter { song -> song.youTubeVideoId != null }.map { song -> song.id }) }
                     request(songs.map { YouTubeDownloadRequest(if (albumName != null) it.copy(album = albumName) else it, albumArtists = albumArtists) })
                 } catch (e: CancellationException) {
                     throw e

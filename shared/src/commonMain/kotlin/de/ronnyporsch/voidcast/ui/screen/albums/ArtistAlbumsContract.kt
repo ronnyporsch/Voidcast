@@ -3,6 +3,7 @@ package de.ronnyporsch.voidcast.ui.screen.albums
 import de.ronnyporsch.voidcast.domain.model.AudioStreamInfo
 import de.ronnyporsch.voidcast.data.youtube.YouTubeDownloadRequest
 import de.ronnyporsch.voidcast.data.youtube.DownloadStatus
+import de.ronnyporsch.voidcast.data.youtube.AlbumDownloadProgress
 import de.ronnyporsch.voidcast.domain.model.Album
 import de.ronnyporsch.voidcast.domain.model.Artist
 import de.ronnyporsch.voidcast.domain.model.Song
@@ -37,8 +38,8 @@ data class ArtistAlbumsState(
     val libraryFormats: Map<String, AudioStreamInfo> = emptyMap(),
     /** YouTube Music albums whose songs are all in the library. */
     val downloadedAlbumIds: Set<String> = emptySet(),
-    /** YouTube Music albums that are about to be downloaded, see [ArtistAlbumsEvent.DownloadArtist]. */
-    val pendingAlbumIds: Set<String> = emptySet(),
+    /** YouTube Music albums downloaded into the library in this session, by album id, see [ArtistAlbumsEvent.DownloadArtist]. */
+    val albumDownloads: Map<String, AlbumDownloadProgress> = emptyMap(),
     /**
      * The same artist from the other source: the YouTube Music artist of a library artist, or the library artist of a
      * YouTube Music artist. Null while unknown or if there is none.

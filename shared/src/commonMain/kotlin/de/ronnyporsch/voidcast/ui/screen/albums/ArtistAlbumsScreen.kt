@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Error
+import de.ronnyporsch.voidcast.data.youtube.AlbumDownloadProgress
 import de.ronnyporsch.voidcast.ui.components.TooltipIconButton
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -194,7 +196,7 @@ fun ArtistAlbumsScreen(
                                 onClick = { viewModel.onEvent(ArtistAlbumsEvent.AlbumClicked(album)) },
                                 touchSelection = albumTouchSelection,
                             ) {
-                                AlbumCard(album, downloaded = album.id in state.downloadedAlbumIds)
+                                AlbumCard(album, downloaded = album.id in state.downloadedAlbumIds, download = state.albumDownloads[album.id])
                             }
                         }
                     }
@@ -217,7 +219,7 @@ fun ArtistAlbumsScreen(
                                 onClick = { viewModel.onEvent(ArtistAlbumsEvent.AlbumClicked(album)) },
                                 touchSelection = albumTouchSelection,
                             ) {
-                                AlbumCard(album, downloaded = album.id in state.downloadedAlbumIds)
+                                AlbumCard(album, downloaded = album.id in state.downloadedAlbumIds, download = state.albumDownloads[album.id])
                             }
                         }
                     }
@@ -479,7 +481,7 @@ private fun YouTubeArtistDownloadButton(state: ArtistAlbumsState, onDownload: (i
     var showDialog by remember { mutableStateOf(false) }
     val missing = state.albums.filter { it.id !in state.downloadedAlbumIds }
     when {
-        state.albums.any { it.id in state.pendingAlbumIds } -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        state.albums.any { state.albumDownloads[it.id]?.isRunning == true } -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(modifier = Modifier.size(22.dp), color = AccentColor, strokeWidth = 2.dp)
         }
         missing.isEmpty() -> TooltipIconButton(
@@ -544,7 +546,7 @@ private fun YouTubeArtistDownloadButton(state: ArtistAlbumsState, onDownload: (i
 }
 
 @Composable
-private fun AlbumCard(album: Album, downloaded: Boolean) {
+private fun AlbumCard(album: Album, downloaded: Boolean, download: AlbumDownloadProgress? = null) {
     val coverArt = LocalCoverArtUrlProvider.current
     Column(
         modifier = Modifier
@@ -557,15 +559,34 @@ private fun AlbumCard(album: Album, downloaded: Boolean) {
                 modifier = Modifier.fillMaxWidth().aspectRatio(1f),
                 placeholderFontSize = 40.sp,
             )
-            if (downloaded) {
+            val badge = Modifier
+                .padding(6.dp)
+                .size(26.dp)
+                .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+            if (download?.isRunning == true) {
+                // Songs downloaded into the library so far; empty while the album waits for its turn
+                Box(badge, contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(
+                        progress = { download.fraction },
+                        modifier = Modifier.size(18.dp),
+                        color = AccentColor,
+                        trackColor = SpotifyLightGray.copy(alpha = 0.3f),
+                        strokeWidth = 2.dp,
+                    )
+                }
+            } else if (downloaded || download?.isComplete == true) {
                 Icon(
                     imageVector = Icons.Default.CheckCircle,
                     contentDescription = "In library",
                     tint = AccentColor,
-                    modifier = Modifier
-                        .padding(6.dp)
-                        .size(26.dp)
-                        .background(Color.Black.copy(alpha = 0.6f), CircleShape),
+                    modifier = badge,
+                )
+            } else if (download != null && download.failed > 0) {
+                Icon(
+                    imageVector = Icons.Default.Error,
+                    contentDescription = "${download.done} of ${download.total} songs downloaded",
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = badge,
                 )
             } else if (album in LocalDownloadedCollections.current) {
                 DownloadedIndicator(Modifier.padding(6.dp), size = 26.dp, onCover = true)

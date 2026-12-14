@@ -281,6 +281,11 @@ fun SongContextMenu(
     onActionDone: () -> Unit = {},
     /** The YouTube Music album the songs are all of, if so: downloading them asks for its name and artists first. */
     youTubeAlbum: Album? = null,
+    /**
+     * The YouTube Music albums the songs are all of, if several: they get downloaded as albums, so the artist page
+     * shows their progress.
+     */
+    youTubeAlbums: List<Album> = emptyList(),
 ) {
     val editor = LocalPlaylistEditor.current
     val addToQueue = LocalAddToQueue.current
@@ -517,6 +522,10 @@ fun SongContextMenu(
                                             .onFailure { if (it is CancellationException) throw it }
                                             .getOrElse { youTubeAlbum.copy(songs = songs) }
                                 }
+                                // Albums first: a song that is on an album and a single gets the album's tags
+                                youTubeAlbums.size > 1 -> youTubeDownloads.downloadAlbums(
+                                    youTubeAlbums.sortedBy { it.releaseType != null && it.releaseType != "Album" }
+                                )
                                 single != null -> downloadDialogSong = single
                                 else -> youTubeDownloads.download(missing.map { YouTubeDownloadRequest(it) })
                             }

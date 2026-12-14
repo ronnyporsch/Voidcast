@@ -1,6 +1,5 @@
 package de.ronnyporsch.voidcast.ui.screen.albums
 
-import de.ronnyporsch.voidcast.data.youtube.YouTubeDownloadRequest
 import androidx.lifecycle.viewModelScope
 import de.ronnyporsch.voidcast.data.offline.OfflineMusicRepository
 import de.ronnyporsch.voidcast.data.youtube.YouTubeService
@@ -69,8 +68,9 @@ class AlbumDetailViewModel(
                 emitEffect(AlbumDetailEffect.NavigateToArtist(event.artistName, artistId))
             }
             is AlbumDetailEvent.DownloadSong -> youTube.download(event.request)
-            is AlbumDetailEvent.DownloadAll -> currentState.album?.songs?.let { songs ->
-                youTube.download(songs.map { YouTubeDownloadRequest(it.copy(album = event.albumName), albumArtists = event.albumArtists) })
+            // As an album, so the artist page shows its progress
+            is AlbumDetailEvent.DownloadAll -> currentState.album?.let { album ->
+                youTube.downloadAlbums(listOf(album), albumName = event.albumName, albumArtists = event.albumArtists)
             }
         }
     }

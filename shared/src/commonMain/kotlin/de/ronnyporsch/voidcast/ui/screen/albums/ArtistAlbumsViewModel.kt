@@ -147,7 +147,7 @@ class ArtistAlbumsViewModel(
             youTube.knownFormats.collect { setState { copy(libraryFormats = it) } }
         }
         viewModelScope.launch {
-            youTube.pendingAlbumDownloads.collect { setState { copy(pendingAlbumIds = it) } }
+            youTube.albumDownloads.collect { setState { copy(albumDownloads = it) } }
         }
         viewModelScope.launch {
             // Once downloads have finished, more albums may be complete
