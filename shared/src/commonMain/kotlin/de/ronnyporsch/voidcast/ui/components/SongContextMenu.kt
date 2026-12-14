@@ -635,7 +635,7 @@ fun SongContextMenu(
                     onValueChange = { name = it },
                     label = { Text("Playlist Name") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().textFieldFocus(),
                 )
             },
             confirmButton = {

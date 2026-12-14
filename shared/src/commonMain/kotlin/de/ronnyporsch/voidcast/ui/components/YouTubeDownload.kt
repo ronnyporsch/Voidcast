@@ -372,7 +372,7 @@ private fun TagField(
         minLines = minLines,
         isError = isError,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = SpotifyWhite),
-        modifier = modifier,
+        modifier = modifier.textFieldFocus(),
     )
 }
 

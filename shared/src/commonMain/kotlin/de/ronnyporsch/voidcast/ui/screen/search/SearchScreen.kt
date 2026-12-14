@@ -1,5 +1,6 @@
 package de.ronnyporsch.voidcast.ui.screen.search
 
+import de.ronnyporsch.voidcast.ui.components.KeyboardSelection
 import de.ronnyporsch.voidcast.ui.components.RefreshingIndicator
 import de.ronnyporsch.voidcast.domain.model.isYouTubeId
 import de.ronnyporsch.voidcast.ui.components.YouTubeIcon
@@ -14,7 +15,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,6 +62,7 @@ fun SearchScreen(
         if (it.isNotEmpty() && state.selectedSongIds.isNotEmpty()) viewModel.onEvent(SearchEvent.SongsSelected(emptySet()))
     }
     val songKey = { index: Int, song: Song -> "song-${song.id}::$index" }
+    val youTubeSongKey = { index: Int, song: Song -> "yt-${song.id}::$index" }
     val songTouchSelection = rememberTouchSelection(
         items = state.songs,
         selectedIds = state.selectedSongIds,
@@ -74,6 +75,25 @@ fun SearchScreen(
     )
     AlbumTouchSelectionBar(albumTouchSelection)
     TouchSelectionBar(songTouchSelection, songs = { songTouchSelection.selectedItems })
+    // Library songs and YouTube Music songs form one list for the keyboard
+    val keyboardSongs = remember(state.songs, state.youTubeSongs) { state.songs + state.youTubeSongs }
+    KeyboardSelection(
+        items = keyboardSongs,
+        id = { it.id },
+        isSelected = { it in state.selectedSongIds },
+        onChange = {
+            viewModel.onEvent(SearchEvent.SongsSelected(it))
+            if (it.isNotEmpty()) albumSelection.clear()
+        },
+        key = { index, song -> if (index < state.songs.size) songKey(index, song) else youTubeSongKey(index - state.songs.size, song) },
+        state = listState,
+        onPlay = { index, song ->
+            viewModel.onEvent(
+                if (index < state.songs.size) SearchEvent.SongDoubleClicked(song, index)
+                else SearchEvent.YouTubeSongDoubleClicked(song, index - state.songs.size)
+            )
+        },
+    )
     val focusManager = LocalFocusManager.current
     // Clicking a result unfocuses the search bar, which hides the soft keyboard on mobile
     val onResultClick: (SearchEvent) -> Unit = { event ->
@@ -104,29 +124,6 @@ fun SearchScreen(
                     modifier = Modifier
                         .touchSelection(albumTouchSelection, listState)
                         .touchSelection(songTouchSelection, listState)
-                        .onKeyEvent { event ->
-                        if (event.type == KeyEventType.KeyDown) {
-                            // Library songs and YouTube Music songs form one navigable list
-                            val allSongs = state.songs + state.youTubeSongs
-                            val currentIndex = allSongs.indexOfFirst { it.id in state.selectedSongIds }
-                            val targetIndex = when (event.key) {
-                                Key.DirectionDown -> currentIndex + 1
-                                Key.DirectionUp -> currentIndex - 1
-                                else -> return@onKeyEvent false
-                            }
-                            if (currentIndex >= 0 && targetIndex in allSongs.indices) {
-                                val song = allSongs[targetIndex]
-                                viewModel.onEvent(
-                                    if (targetIndex < state.songs.size) {
-                                        SearchEvent.SongClicked(song, targetIndex)
-                                    } else {
-                                        SearchEvent.YouTubeSongClicked(song, targetIndex - state.songs.size)
-                                    }
-                                )
-                                true
-                            } else false
-                        } else false
-                    }
                 ) {
                     if (state.youTubePluginMissing) {
                         item(key = "plugin-missing") {
@@ -246,7 +243,7 @@ fun SearchScreen(
                         if (state.youTubeSongs.isNotEmpty()) {
                             item { SearchSubheader(if (state.youTubeSongs.any { it.isVideo }) "Songs & videos" else "Songs") }
                         }
-                        itemsIndexed(state.youTubeSongs, key = { index, song -> "yt-${song.id}::$index" }) { index, song ->
+                        itemsIndexed(state.youTubeSongs, key = youTubeSongKey) { index, song ->
                             val download = state.downloads[song.id]
                             Column {
                                 SongRow(

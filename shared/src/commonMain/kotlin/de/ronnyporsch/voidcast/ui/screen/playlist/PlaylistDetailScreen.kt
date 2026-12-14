@@ -1,5 +1,6 @@
 package de.ronnyporsch.voidcast.ui.screen.playlist
 
+import de.ronnyporsch.voidcast.ui.components.KeyboardSelection
 import de.ronnyporsch.voidcast.ui.components.RefreshingIndicator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -12,7 +13,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.key.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -105,33 +105,13 @@ fun PlaylistDetailScreen(
                     viewModel.onEvent(PlaylistDetailEvent.RemoveSongs(visible.filter { it.value.id in state.selectedSongIds }.map { it.index }))
                 },
             )
+            KeyboardSelection(songSelection, listState) { i, song -> viewModel.onEvent(PlaylistDetailEvent.SongDoubleClicked(song, visible[i].index)) }
 
             Box(Modifier.fillMaxSize()) {
                 LazyColumn(
                     state = listState,
                     contentPadding = PaddingValues(bottom = 100.dp),
-                    modifier = Modifier.playlistReorderTarget(reorder).touchSelection(songSelection, listState).onKeyEvent { event ->
-                        if (event.type == KeyEventType.KeyDown) {
-                            val currentIndex = visibleSongs.indexOfFirst { it.id in state.selectedSongIds }
-                            when (event.key) {
-                                Key.DirectionDown -> {
-                                    if (currentIndex < visible.size - 1) {
-                                        val (index, song) = visible[currentIndex + 1]
-                                        viewModel.onEvent(PlaylistDetailEvent.SongClicked(song, index))
-                                        true
-                                    } else false
-                                }
-                                Key.DirectionUp -> {
-                                    if (currentIndex > 0) {
-                                        val (index, song) = visible[currentIndex - 1]
-                                        viewModel.onEvent(PlaylistDetailEvent.SongClicked(song, index))
-                                        true
-                                    } else false
-                                }
-                                else -> false
-                            }
-                        } else false
-                    }
+                    modifier = Modifier.playlistReorderTarget(reorder).touchSelection(songSelection, listState)
                 ) {
                     item {
                         Column(

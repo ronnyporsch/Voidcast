@@ -1,5 +1,9 @@
 package de.ronnyporsch.voidcast
 
+import de.ronnyporsch.voidcast.ui.components.clearOnEscape
+import de.ronnyporsch.voidcast.ui.components.textFieldFocus
+import de.ronnyporsch.voidcast.platform.KeyboardArea
+import de.ronnyporsch.voidcast.ui.components.keyboardArea
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -398,6 +402,17 @@ fun App() {
         PendingYouTubeAdditionDialog(playlistEditor)
         val currentEntry by navigator.currentEntry.collectAsState()
         val currentScreen = currentEntry.screen
+        // The visit of the library the sidebar opened with the keyboard: Up/Down replace it rather than each adding one
+        // to the history
+        var keyOpenedEntryId by remember { mutableStateOf<Long?>(null) }
+        val openFromSidebarByKey: (LibrarySelection) -> Unit = { selection ->
+            if (navigator.currentEntry.value.id == keyOpenedEntryId) {
+                navigator.replace(Screen.Library(selection))
+            } else {
+                navigator.push(Screen.Library(selection))
+                keyOpenedEntryId = navigator.currentEntry.value.id
+            }
+        }
         val playerState by playerViewModel.stateWithoutPosition.collectAsState()
         val hasSong = playerState.playback.currentSong != null
         // What another device plays isn't known to be of a playlist, album or artist
@@ -407,12 +422,16 @@ fun App() {
         val isMobile = remember { getPlatform().isMobile }
 
         // System back (Android back button/gesture) navigates within the app while there is a previous screen.
-        // Keyed on currentScreen so this scope recomposes on navigation (the back stack itself isn't observable)
+        // Keyed on currentScreen so this scope recomposes on navigation (the back stack itself isn't observable).
+        // Desktop and web get it from Escape, which only leaves the search there, clearing it
         val canGoBack = remember(currentScreen) { navigator.canGoBack() }
         NavigationBackHandler(
             state = rememberNavigationEventState(NavigationEventInfo.None),
-            isBackEnabled = canGoBack,
-            onBackCompleted = { navigator.pop() },
+            isBackEnabled = if (isMobile) canGoBack else currentScreen is Screen.Search && canGoBack,
+            onBackCompleted = {
+                if (!isMobile) searchViewModel.onEvent(SearchEvent.QueryChanged(""))
+                navigator.pop()
+            },
         )
 
         // The video of the current song, over the whole app (and screen)
@@ -558,7 +577,11 @@ fun App() {
                             onValueChange = onSearchQueryChange,
                             // Explicit color: the theme's text styles hardcode white, which overrides the placeholder color
                             placeholder = { Text("Search artists, albums, songs...", color = SearchPlaceholderGray) },
-                            modifier = Modifier.weight(1f).focusRequester(searchFocusRequester),
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(searchFocusRequester)
+                                .textFieldFocus()
+                                .clearOnEscape(searchState.query) { onSearchQueryChange("") },
                             singleLine = true,
                             // Enter searches again, e.g. to get back to the results after opening one
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -680,6 +703,7 @@ fun App() {
                         viewModel = libraryViewModel,
                         playingPlaylistId = playingPlaylistId,
                         onOpen = { navigator.push(Screen.Library(it)) },
+                        onKeyOpen = openFromSidebarByKey,
                         modifier = Modifier
                             .padding(start = 16.dp, top = 16.dp, bottom = 16.dp)
                             .width(280.dp)
@@ -693,7 +717,7 @@ fun App() {
                 isRefreshing = refreshing,
                 onRefresh = startRefresh,
                 enabled = canRefresh,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
+                modifier = Modifier.weight(1f).fillMaxHeight().keyboardArea(KeyboardArea.Main),
             ) {
                 // Each visit of a screen starts afresh, apart from how far it was scrolled when going back or forward to it
                 CompositionLocalProvider(LocalScrollPositions provides currentEntry.scrollPositions) {
@@ -727,6 +751,7 @@ fun App() {
                             currentSongId = playerState.playback.currentSong?.id,
                             playingPlaylistId = playingPlaylistId,
                             onOpen = { navigator.push(Screen.Library(it)) },
+                            onKeyOpen = openFromSidebarByKey,
                         )
                     }
 

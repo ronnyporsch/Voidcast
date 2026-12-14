@@ -1,12 +1,16 @@
 package de.ronnyporsch.voidcast.ui.screen.player
 
+import de.ronnyporsch.voidcast.platform.GlobalShortcuts
+import de.ronnyporsch.voidcast.ui.components.selectedThrough
+import de.ronnyporsch.voidcast.ui.components.toggled
+import de.ronnyporsch.voidcast.ui.components.KeyboardSelection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
@@ -135,7 +139,34 @@ private fun QueueList(
     val latestFirstUpcoming by rememberUpdatedState(firstUpcoming)
     fun queueIndexOf(key: String): Int? =
         latestEntries.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { latestFirstUpcoming + it }
-    var selectedKey by remember { mutableStateOf<String?>(null) }
+    var selectedKeys by remember { mutableStateOf(emptySet<String>()) }
+    KeyboardSelection(
+        items = entries,
+        id = { it.key },
+        isSelected = { it in selectedKeys },
+        onChange = { selectedKeys = it },
+        key = { _, entry -> entry.key },
+        state = listState,
+        onPlay = { _, entry ->
+            if (state.canEditQueue) queueIndexOf(entry.key)?.let { onEvent(PlayerEvent.PlayQueueIndex(it)) }
+        },
+    )
+    // Page Up/Down move the selected songs one place up or down, each on its own
+    if (state.canEditQueue && selectedKeys.isNotEmpty()) {
+        LaunchedEffect(Unit) {
+            GlobalShortcuts.moveSelectedSongs.collect { step ->
+                val entries = latestEntries
+                val positions = entries.indices.filter { entries[it].key in selectedKeys }
+                if (positions.isEmpty()) return@collect
+                val first = latestFirstUpcoming
+                if (step < 0 && positions.first() > 0) {
+                    positions.forEach { onEvent(PlayerEvent.MoveInQueue(first + it, first + it - 1)) }
+                } else if (step > 0 && positions.last() < entries.lastIndex) {
+                    positions.asReversed().forEach { onEvent(PlayerEvent.MoveInQueue(first + it, first + it + 1)) }
+                }
+            }
+        }
+    }
 
     // Scrolls while a song is dragged to the top or bottom edge
     LaunchedEffect(reorder.draggedKey) {
@@ -174,19 +205,21 @@ private fun QueueList(
                     )
                 }
             }
-            items(entries, key = { it.key }) { entry ->
+            itemsIndexed(entries, key = { _, entry -> entry.key }) { index, entry ->
                 val isDragged = reorder.draggedKey == entry.key
                 val play: () -> Unit = {
                     if (state.canEditQueue) queueIndexOf(entry.key)?.let { onEvent(PlayerEvent.PlayQueueIndex(it)) }
                 }
                 SongRow(
                     song = entry.song,
-                    onSongClick = { if (isMobile) play() else selectedKey = entry.key },
+                    onSongClick = { if (isMobile) play() else selectedKeys = setOf(entry.key) },
                     onSongDoubleClick = play,
+                    onSongCtrlClick = { selectedKeys = selectedKeys.toggled(entry.key) },
+                    onSongShiftClick = { selectedKeys = entries.selectedThrough(index, selectedKeys) { it.key } },
                     onArtistClick = onArtistClick,
                     onAlbumClick = onAlbumClick,
                     showAlbum = true,
-                    isSelected = selectedKey == entry.key || isDragged,
+                    isSelected = entry.key in selectedKeys || isDragged,
                     onRemoveClick = if (!state.canEditQueue) null else {
                         { queueIndexOf(entry.key)?.let { onEvent(PlayerEvent.RemoveFromQueue(it)) } }
                     },
@@ -235,24 +268,35 @@ private fun RecentlyPlayedList(
     onAlbumClick: (String) -> Unit,
 ) {
     val isMobile = remember { getPlatform().isMobile }
-    var selectedId by remember { mutableStateOf<String?>(null) }
+    var selectedIds by remember { mutableStateOf(emptySet<String>()) }
     val listState = rememberLazyListState()
     ScrollWithKeys(listState)
+    KeyboardSelection(
+        items = state.recentlyPlayed,
+        id = { it.id },
+        isSelected = { it in selectedIds },
+        onChange = { selectedIds = it },
+        key = { _, song -> song.id },
+        state = listState,
+        onPlay = { _, song -> onEvent(PlayerEvent.PlayNow(song)) },
+    )
     Box(Modifier.fillMaxSize()) {
         LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 100.dp), modifier = Modifier.fillMaxSize()) {
             if (state.recentlyPlayed.isEmpty()) {
                 item { EmptyText("Songs you play show up here") }
             }
-            items(state.recentlyPlayed, key = { it.id }) { song ->
+            itemsIndexed(state.recentlyPlayed, key = { _, song -> song.id }) { index, song ->
                 val play = { onEvent(PlayerEvent.PlayNow(song)) }
                 SongRow(
                     song = song,
-                    onSongClick = { if (isMobile) play() else selectedId = song.id },
+                    onSongClick = { if (isMobile) play() else selectedIds = setOf(song.id) },
                     onSongDoubleClick = play,
+                    onSongCtrlClick = { selectedIds = selectedIds.toggled(song.id) },
+                    onSongShiftClick = { selectedIds = state.recentlyPlayed.selectedThrough(index, selectedIds) },
                     onArtistClick = onArtistClick,
                     onAlbumClick = onAlbumClick,
                     showAlbum = true,
-                    isSelected = selectedId == song.id,
+                    isSelected = song.id in selectedIds,
                     isPlaying = song.id == state.playback.currentSong?.id,
                 )
             }

@@ -1,5 +1,6 @@
 package de.ronnyporsch.voidcast.ui.screen.albums
 
+import de.ronnyporsch.voidcast.ui.components.KeyboardSelection
 import de.ronnyporsch.voidcast.ui.components.RefreshingIndicator
 import de.ronnyporsch.voidcast.domain.model.isYouTubeId
 import de.ronnyporsch.voidcast.ui.components.YouTubeIcon
@@ -28,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -106,6 +106,7 @@ fun ArtistAlbumsScreen(
     )
     AlbumTouchSelectionBar(albumTouchSelection)
     TouchSelectionBar(songTouchSelection, songs = { songTouchSelection.selectedItems })
+    KeyboardSelection(songTouchSelection, gridState) { i, song -> viewModel.onEvent(ArtistAlbumsEvent.SongDoubleClicked(song, visible[i].index)) }
     val headerState = rememberCollapsingHeaderState(gridState)
 
     Column(
@@ -138,30 +139,6 @@ fun ArtistAlbumsScreen(
                     modifier = Modifier
                         .touchSelection(albumTouchSelection, gridState)
                         .touchSelection(songTouchSelection, gridState)
-                        .onKeyEvent { event ->
-                        if (event.type == KeyEventType.KeyDown) {
-                            val currentIndex = visibleSongs.indexOfFirst { it.id in state.selectedSongIds }
-                            when (event.key) {
-                                Key.DirectionDown -> {
-                                    if (currentIndex < visible.size - 1) {
-                                        val (index, song) = visible[currentIndex + 1]
-                                        viewModel.onEvent(ArtistAlbumsEvent.SongClicked(song, index))
-                                        true
-                                    } else false
-                                }
-
-                                Key.DirectionUp -> {
-                                    if (currentIndex > 0) {
-                                        val (index, song) = visible[currentIndex - 1]
-                                        viewModel.onEvent(ArtistAlbumsEvent.SongClicked(song, index))
-                                        true
-                                    } else false
-                                }
-
-                                else -> false
-                            }
-                        } else false
-                    }
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         ArtistHeader(

@@ -1,5 +1,6 @@
 package de.ronnyporsch.voidcast.ui.screen.login
 
+import de.ronnyporsch.voidcast.ui.components.textFieldFocus
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -80,7 +81,7 @@ fun LoginScreen(viewModel: LoginViewModel) {
                 onValueChange = { viewModel.onEvent(LoginEvent.ServerUrlChanged(it)) },
                 label = { Text("Server URL") },
                 placeholder = { Text(state.serverType.urlPlaceholder) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().textFieldFocus(),
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = AccentColor,
@@ -96,7 +97,7 @@ fun LoginScreen(viewModel: LoginViewModel) {
                 value = state.username,
                 onValueChange = { viewModel.onEvent(LoginEvent.UsernameChanged(it)) },
                 label = { Text("Username") },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().textFieldFocus(),
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = AccentColor,
@@ -110,7 +111,7 @@ fun LoginScreen(viewModel: LoginViewModel) {
                 value = state.password,
                 onValueChange = { viewModel.onEvent(LoginEvent.PasswordChanged(it)) },
                 label = { Text("Password") },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().textFieldFocus(),
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),

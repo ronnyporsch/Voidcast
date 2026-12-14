@@ -1,5 +1,11 @@
 package de.ronnyporsch.voidcast.ui.screen.library
 
+import de.ronnyporsch.voidcast.ui.components.textFieldFocus
+import de.ronnyporsch.voidcast.platform.KeyboardArea
+import de.ronnyporsch.voidcast.ui.components.keyboardArea
+import de.ronnyporsch.voidcast.ui.components.KeyboardSidebarNavigation
+import de.ronnyporsch.voidcast.ui.components.COLLAPSED_HEADER_HEIGHT
+import de.ronnyporsch.voidcast.ui.components.KeyboardSelection
 import de.ronnyporsch.voidcast.domain.model.isYouTubeId
 import de.ronnyporsch.voidcast.ui.components.YouTubeIcon
 import de.ronnyporsch.voidcast.ui.components.FavoriteButton
@@ -24,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,6 +72,8 @@ fun LibraryScreen(
     playingPlaylistId: String? = null,
     /** Desktop: opens an item of the sidebar in the detail pane, as a new entry of the back stack. */
     onOpen: (LibrarySelection) -> Unit = { viewModel.onEvent(LibraryEvent.Show(it)) },
+    /** Like [onOpen], for items opened with the keyboard, which move on to the next one at a press of a key. */
+    onKeyOpen: (LibrarySelection) -> Unit = onOpen,
 ) {
     val state by viewModel.state.collectAsState()
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
@@ -114,6 +121,7 @@ fun LibraryScreen(
                 playingPlaylistId = playingPlaylistId,
                 onCreatePlaylist = { showCreatePlaylistDialog = true },
                 onOpen = onOpen,
+                onKeyOpen = onKeyOpen,
             )
         }
     }
@@ -127,6 +135,7 @@ private fun LibrarySplitView(
     playingPlaylistId: String?,
     onCreatePlaylist: () -> Unit,
     onOpen: (LibrarySelection) -> Unit,
+    onKeyOpen: (LibrarySelection) -> Unit,
 ) {
     // On mobile there is no room for a detail pane: the sidebar fills the screen and items open their own screens
     if (remember { getPlatform().isMobile }) {
@@ -148,6 +157,7 @@ private fun LibrarySplitView(
             onCreatePlaylist = onCreatePlaylist,
             playingPlaylistId = playingPlaylistId,
             onOpen = onOpen,
+            onKeyOpen = onKeyOpen,
             modifier = Modifier
                 .width(280.dp)
                 .fillMaxHeight(),
@@ -162,7 +172,8 @@ private fun LibrarySplitView(
             onOpen = onOpen,
             modifier = Modifier
                 .weight(1f)
-                .fillMaxHeight(),
+                .fillMaxHeight()
+                .keyboardArea(KeyboardArea.Main),
         )
     }
 }
@@ -179,7 +190,7 @@ private fun CreatePlaylistDialog(viewModel: LibraryViewModel, onDismiss: () -> U
                 onValueChange = { newPlaylistName = it },
                 label = { Text("Playlist Name") },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().textFieldFocus()
             )
         },
         confirmButton = {
@@ -212,6 +223,8 @@ fun DesktopLibrarySidebar(
     viewModel: LibraryViewModel,
     onOpen: (LibrarySelection) -> Unit,
     playingPlaylistId: String? = null,
+    /** See [LibraryScreen]. */
+    onKeyOpen: (LibrarySelection) -> Unit = onOpen,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsState()
@@ -225,6 +238,7 @@ fun DesktopLibrarySidebar(
         onCreatePlaylist = { showCreatePlaylistDialog = true },
         playingPlaylistId = playingPlaylistId,
         onOpen = onOpen,
+        onKeyOpen = onKeyOpen,
         modifier = modifier,
     )
 }
@@ -238,6 +252,8 @@ private fun LibrarySidebar(
     openItemScreens: Boolean = false,
     /** Opens an item in the detail pane (not with [openItemScreens]). */
     onOpen: (LibrarySelection) -> Unit = {},
+    /** Opens an item in the detail pane with the keyboard, see [LibraryScreen]. */
+    onKeyOpen: (LibrarySelection) -> Unit = onOpen,
     modifier: Modifier = Modifier,
 ) {
     // Shown alone (mobile), the sidebar is the whole screen and shouldn't stand out from it
@@ -249,6 +265,8 @@ private fun LibrarySidebar(
         viewModel.onEvent(playEvent)
         onOpen(selection)
     }
+    // Up/Down open the next or previous item; not where items open their own screens (mobile)
+    val keyOpen = onKeyOpen.takeUnless { openItemScreens }
     val order = state.order
     val listState = viewModel.sidebarStates.getValue(state.category)
     val isCategoryLoading = state.category in state.loadingCategories
@@ -259,7 +277,7 @@ private fun LibrarySidebar(
         scope.launch { listState.scrollToItem(0) }
     }
     Surface(
-        modifier = modifier,
+        modifier = modifier.keyboardArea(KeyboardArea.Sidebar),
         color = containerColor,
         shape = RoundedCornerShape(0.dp),
     ) {
@@ -285,6 +303,14 @@ private fun LibrarySidebar(
                     }
                     val artists = remember(sortedArtists, filter) { sortedArtists.matching(filter) { matches(it.name) } }
                     val artistKeys = remember(artists) { artists.uniqueKeys { it.id.ifEmpty { "name:${it.name}" } } }
+                    if (keyOpen != null) KeyboardSidebarNavigation(
+                        items = artists,
+                        selectedIndex = artists.indexOfFirst { it.id == state.selectedArtistId },
+                        key = { index, _ -> artistKeys[index] },
+                        state = listState,
+                        onOpen = { keyOpen(LibrarySelection.Artist(it)) },
+                        onPlay = { viewModel.onEvent(LibraryEvent.ArtistDoubleClicked(it)) },
+                    )
                     SidebarList(
                         items = artists,
                         key = { index, _ -> artistKeys[index] },
@@ -305,6 +331,14 @@ private fun LibrarySidebar(
                     val sortedAlbums = remember(state.albums, order) { state.albums.sortedBy(order) }
                     val albums = remember(sortedAlbums, filter) { sortedAlbums.matching(filter) { matches(it.name, it.artist) } }
                     val albumKeys = remember(albums) { albums.uniqueKeys { it.id } }
+                    if (keyOpen != null) KeyboardSidebarNavigation(
+                        items = albums,
+                        selectedIndex = if (state.activeDetailView == LibraryDetailView.Albums) albums.indexOfFirst { it.id == state.selectedAlbumId } else -1,
+                        key = { index, _ -> albumKeys[index] },
+                        state = listState,
+                        onOpen = { keyOpen(LibrarySelection.Album(it)) },
+                        onPlay = { viewModel.onEvent(LibraryEvent.AlbumDoubleClicked(it)) },
+                    )
                     SidebarList(
                         items = albums,
                         key = { index, _ -> albumKeys[index] },
@@ -337,6 +371,13 @@ private fun LibrarySidebar(
                 LibraryCategory.Genres -> {
                     val sortedGenres = remember(state.genres) { state.genres.sortedBy { it.name.lowercase() } }
                     val genres = remember(sortedGenres, filter) { sortedGenres.matching(filter) { matches(it.name) } }
+                    if (keyOpen != null) KeyboardSidebarNavigation(
+                        items = genres,
+                        selectedIndex = if (state.activeDetailView == LibraryDetailView.Genres) genres.indexOfFirst { it.id == state.selectedGenre?.id } else -1,
+                        key = { _, genre -> genre.id },
+                        state = listState,
+                        onOpen = { keyOpen(LibrarySelection.Genre(it)) },
+                    )
                     SidebarList(
                         items = genres,
                         key = { _, genre -> genre.id },
@@ -371,6 +412,8 @@ private fun LibrarySidebar(
                         { openAndPlay(LibrarySelection.Album(it), LibraryEvent.AlbumDoubleClicked(it)) }
                     },
                     listState = listState,
+                    onKeyOpen = keyOpen,
+                    onPlaySongs = { viewModel.onEvent(LibraryEvent.PlayAllFavoriteSongs) },
                     modifier = Modifier.fillMaxSize(),
                 )
                 LibraryCategory.Playlists -> {
@@ -381,6 +424,15 @@ private fun LibrarySidebar(
                         // Matches in folders show without opening them
                         playlists.toSidebarEntries(if (filter.isBlank()) expandedFolders else playlists.mapNotNullTo(mutableSetOf()) { it.folderAndName()?.first })
                     }
+                    if (keyOpen != null) KeyboardSidebarNavigation(
+                        items = entries,
+                        selectedIndex = entries.indexOfFirst { it is PlaylistSidebarEntry.Item && it.playlist.id == state.selectedPlaylistId },
+                        key = { _, entry -> playlistSidebarKey(entry) },
+                        state = listState,
+                        onOpen = { keyOpen(LibrarySelection.Playlist((it as PlaylistSidebarEntry.Item).playlist.id)) },
+                        canOpen = { it is PlaylistSidebarEntry.Item },
+                        onPlay = { viewModel.onEvent(LibraryEvent.PlaylistDoubleClicked((it as PlaylistSidebarEntry.Item).playlist)) },
+                    )
                     PlaylistSidebar(
                         entries = entries,
                         onFolderClick = { viewModel.onEvent(LibraryEvent.PlaylistFolderToggled(it.name)) },
@@ -599,6 +651,7 @@ private fun SongSidebar(
         key = songKey,
     )
     TouchSelectionBar(touchSelection, songs = { touchSelection.selectedItems })
+    KeyboardSelection(touchSelection, state, area = KeyboardArea.Sidebar) { index, _ -> onPlay(index) }
     SidebarList(
         items = songs,
         key = songKey,
@@ -677,6 +730,7 @@ private fun LibraryDetailPane(
             onSongCtrlClick = { viewModel.onEvent(LibraryEvent.SongSelectionToggled(it)) },
             onSongShiftClick = { _, index -> viewModel.onEvent(LibraryEvent.SongRangeSelected(index)) },
             contextMenuSongs = { songs, song -> songs.contextMenuSongs(song, state.selectedSongIds) },
+            onSelectionChange = { viewModel.onEvent(LibraryEvent.SongsSelected(it)) },
         )
         LibraryDetailView.Albums -> AlbumDetailPane(
             album = state.selectedAlbum,
@@ -692,6 +746,7 @@ private fun LibraryDetailPane(
             onSongCtrlClick = { viewModel.onEvent(LibraryEvent.SongSelectionToggled(it)) },
             onSongShiftClick = { _, index -> viewModel.onEvent(LibraryEvent.SongRangeSelected(index)) },
             contextMenuSongs = { songs, song -> songs.contextMenuSongs(song, state.selectedSongIds) },
+            onSelectionChange = { viewModel.onEvent(LibraryEvent.SongsSelected(it)) },
         )
         LibraryDetailView.FavoriteSongs -> Surface(
             modifier = modifier,
@@ -715,6 +770,8 @@ private fun LibraryDetailPane(
                     onSongCtrlClick = { viewModel.onEvent(LibraryEvent.SongSelectionToggled(it)) },
                     onSongShiftClick = { _, index -> viewModel.onEvent(LibraryEvent.SongRangeSelected(index)) },
                     contextMenuSongs = { songs, song -> songs.contextMenuSongs(song, state.selectedSongIds) },
+                    onSelectionChange = { viewModel.onEvent(LibraryEvent.SongsSelected(it)) },
+                    topInset = COLLAPSED_HEADER_HEIGHT,
                 )
                 CollapsedHeaderOverlay(
                     state = headerState,
@@ -752,6 +809,8 @@ private fun LibraryDetailPane(
                         onSongCtrlClick = { viewModel.onEvent(LibraryEvent.SongSelectionToggled(it)) },
                         onSongShiftClick = { _, index -> viewModel.onEvent(LibraryEvent.SongRangeSelected(index)) },
                         contextMenuSongs = { songs, song -> songs.contextMenuSongs(song, state.selectedSongIds) },
+                        onSelectionChange = { viewModel.onEvent(LibraryEvent.SongsSelected(it)) },
+                        topInset = COLLAPSED_HEADER_HEIGHT,
                     )
                     CollapsedHeaderOverlay(
                         state = headerState,
@@ -787,6 +846,7 @@ private fun LibraryDetailPane(
             onSongCtrlClick = { viewModel.onEvent(LibraryEvent.SongSelectionToggled(it)) },
             onSongShiftClick = { songs, index -> viewModel.onEvent(LibraryEvent.SongsSelected(songs.selectedThrough(index, state.selectedSongIds))) },
             contextMenuSongs = { songs, song -> songs.contextMenuSongs(song, state.selectedSongIds) },
+            onSelectionChange = { viewModel.onEvent(LibraryEvent.SongsSelected(it)) },
         )
     }
 }
@@ -815,6 +875,8 @@ private fun ArtistDetailPane(
     onSongCtrlClick: (Song) -> Unit = {},
     onSongShiftClick: (Song, Int) -> Unit = { _, _ -> },
     contextMenuSongs: (List<Song>, Song) -> List<Song> = { _, song -> listOf(song) },
+    /** Selects the songs with the keyboard, see [KeyboardSelection]. */
+    onSelectionChange: (Set<String>) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     RememberScrollPosition(state, "artist")
@@ -843,6 +905,16 @@ private fun ArtistDetailPane(
             // The songs matching the search, with their positions among all of them, which the callbacks get
             val visible = remember(songs, query) { songs.filtered(query) }
             val visibleSongs = remember(visible) { visible.map { it.value } }
+            KeyboardSelection(
+                items = visibleSongs,
+                id = { it.id },
+                isSelected = isSelected,
+                onChange = onSelectionChange,
+                key = { i, song -> "${song.id}::${visible[i].index}" },
+                state = state,
+                topInset = COLLAPSED_HEADER_HEIGHT,
+                onPlay = { i, song -> onSongDoubleClick(song, visible[i].index) },
+            )
             Box(Modifier.fillMaxSize()) {
                 LazyVerticalGrid(
                     state = state,
@@ -850,28 +922,7 @@ private fun ArtistDetailPane(
                     contentPadding = PaddingValues(bottom = 100.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.onKeyEvent { event ->
-                        if (event.type == KeyEventType.KeyDown) {
-                            val currentIndex = visibleSongs.indexOfFirst { isSelected(it.id) }
-                            when (event.key) {
-                                Key.DirectionDown -> {
-                                    if (currentIndex < visible.size - 1) {
-                                        val (index, song) = visible[currentIndex + 1]
-                                        onSongClick(song, index)
-                                        true
-                                    } else false
-                                }
-                                Key.DirectionUp -> {
-                                    if (currentIndex > 0) {
-                                        val (index, song) = visible[currentIndex - 1]
-                                        onSongClick(song, index)
-                                        true
-                                    } else false
-                                }
-                                else -> false
-                            }
-                        } else false
-                    }
+                    modifier = Modifier
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         ArtistHeader(
@@ -1044,6 +1095,8 @@ private fun AlbumDetailPane(
     onSongCtrlClick: (Song) -> Unit = {},
     onSongShiftClick: (Song, Int) -> Unit = { _, _ -> },
     contextMenuSongs: (List<Song>, Song) -> List<Song> = { _, song -> listOf(song) },
+    /** Selects the songs with the keyboard, see [KeyboardSelection]. */
+    onSelectionChange: (Set<String>) -> Unit = {},
 ) {
     val coverArt = LocalCoverArtUrlProvider.current
     RememberScrollPosition(state, "album")
@@ -1067,34 +1120,23 @@ private fun AlbumDetailPane(
             // The songs matching the search, with their positions in the album, which the callbacks get
             val visible = remember(album.songs, query) { album.songs.filtered(query) }
             val visibleSongs = remember(visible) { visible.map { it.value } }
+            KeyboardSelection(
+                items = visibleSongs,
+                id = { it.id },
+                isSelected = isSelected,
+                onChange = onSelectionChange,
+                key = { i, song -> "${song.id.ifEmpty { "song" }}::${song.title}::${song.artist}::${visible[i].index}" },
+                state = state,
+                topInset = COLLAPSED_HEADER_HEIGHT,
+                onPlay = { i, song -> onSongDoubleClick(song, visible[i].index) },
+            )
             // The field is the third item, after the header and the play buttons
             val filterFocus = rememberSongFilterFocus(state, itemIndex = 2)
             Box(Modifier.fillMaxSize()) {
                 LazyColumn(
                     state = state,
                     contentPadding = PaddingValues(bottom = 100.dp),
-                    modifier = Modifier.onKeyEvent { event ->
-                        if (event.type == KeyEventType.KeyDown) {
-                            val currentIndex = visibleSongs.indexOfFirst { isSelected(it.id) }
-                            when (event.key) {
-                                Key.DirectionDown -> {
-                                    if (currentIndex < visible.size - 1) {
-                                        val (index, song) = visible[currentIndex + 1]
-                                        onSongClick(song, index)
-                                        true
-                                    } else false
-                                }
-                                Key.DirectionUp -> {
-                                    if (currentIndex > 0) {
-                                        val (index, song) = visible[currentIndex - 1]
-                                        onSongClick(song, index)
-                                        true
-                                    } else false
-                                }
-                                else -> false
-                            }
-                        } else false
-                    }
+                    modifier = Modifier
                 ) {
                     item {
                         Column(
@@ -1480,12 +1522,7 @@ private fun PlaylistSidebar(
 
     SidebarList(
         items = entries,
-        key = { _, entry ->
-            when (entry) {
-                is PlaylistSidebarEntry.Folder -> "folder:${entry.name}"
-                is PlaylistSidebarEntry.Item -> entry.playlist.id
-            }
-        },
+        key = { _, entry -> playlistSidebarKey(entry) },
         state = state,
         emptyText = "No playlists",
     ) { _, entry ->
@@ -1553,6 +1590,11 @@ private fun PlaylistSidebar(
             }
         }
     }
+}
+
+private fun playlistSidebarKey(entry: PlaylistSidebarEntry): Any = when (entry) {
+    is PlaylistSidebarEntry.Folder -> "folder:${entry.name}"
+    is PlaylistSidebarEntry.Item -> entry.playlist.id
 }
 
 /** The background of the playlist being played in the sidebar, fainter than a selected item's. */
@@ -1625,6 +1667,8 @@ private fun PlaylistDetailPane(
     contextMenuIndices: (List<Song>, Int) -> List<Int> = { _, index -> listOf(index) },
     /** Songs dragged to another position: their positions in the playlist and the one they go before. */
     onMoveSongs: (indices: List<Int>, before: Int) -> Unit = { _, _ -> },
+    /** Selects the songs with the keyboard, see [KeyboardSelection]. */
+    onSelectionChange: (Set<String>) -> Unit = {},
 ) {
     val coverArt = LocalCoverArtUrlProvider.current
     RememberScrollPosition(state, "playlist")
@@ -1661,32 +1705,21 @@ private fun PlaylistDetailPane(
                 val filterFocus = rememberSongFilterFocus(state, itemIndex = 2)
                 // Songs dragged within the list move there; not while searching, as the hidden ones would be in the way
                 val reorder = rememberPlaylistReorder(playlist.id, state, enabled = query.isBlank(), onMove = onMoveSongs)
+                KeyboardSelection(
+                    items = visibleSongs,
+                    id = { it.id },
+                    isSelected = isSelected,
+                    onChange = onSelectionChange,
+                    key = { i, song -> playlistEntryKey("${song.id.ifEmpty { "song" }}::${song.title}::${song.artist}", visible[i].index) },
+                    state = state,
+                    topInset = COLLAPSED_HEADER_HEIGHT,
+                    onPlay = { i, song -> onSongDoubleClick(song, visible[i].index) },
+                )
                 Box(Modifier.fillMaxSize()) {
                     LazyColumn(
                         state = state,
                         contentPadding = PaddingValues(bottom = 100.dp),
-                        modifier = Modifier.playlistReorderTarget(reorder).onKeyEvent { event ->
-                            if (event.type == KeyEventType.KeyDown) {
-                                val currentIndex = visibleSongs.indexOfFirst { isSelected(it.id) }
-                                when (event.key) {
-                                    Key.DirectionDown -> {
-                                        if (currentIndex < visible.size - 1) {
-                                            val (index, song) = visible[currentIndex + 1]
-                                            onSongClick(song, index)
-                                            true
-                                        } else false
-                                    }
-                                    Key.DirectionUp -> {
-                                        if (currentIndex > 0) {
-                                            val (index, song) = visible[currentIndex - 1]
-                                            onSongClick(song, index)
-                                            true
-                                        } else false
-                                    }
-                                    else -> false
-                                }
-                            } else false
-                        }
+                        modifier = Modifier.playlistReorderTarget(reorder)
                     ) {
                         item {
                             Column(
@@ -1919,12 +1952,48 @@ private fun FavoritesSidebar(
     onAlbumClick: (Album) -> Unit,
     onAlbumDoubleClick: ((Album) -> Unit)?,
     listState: LazyListState,
+    /** Opens an item with the keyboard; null where Up/Down don't. */
+    onKeyOpen: ((LibrarySelection) -> Unit)?,
+    /** Plays the favorite songs (Enter on their entry). */
+    onPlaySongs: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val sortedArtists = remember(state.favoriteArtists, order) { state.favoriteArtists.sortedBy(order) }
     val artists = remember(sortedArtists, filter) { sortedArtists.matching(filter) { matches(it.name) } }
     val sortedAlbums = remember(state.favoriteAlbums, order) { state.favoriteAlbums.sortedBy(order) }
     val albums = remember(sortedAlbums, filter) { sortedAlbums.matching(filter) { matches(it.name, it.artist) } }
+    if (onKeyOpen != null) {
+        // The items in the order shown, as what they open
+        val selections = remember(artists, albums) {
+            listOf(LibrarySelection.FavoriteSongs) + artists.map { LibrarySelection.Artist(it) } + albums.map { LibrarySelection.Album(it) }
+        }
+        KeyboardSidebarNavigation(
+            items = selections,
+            selectedIndex = selections.indexOfFirst { selection ->
+                when (selection) {
+                    is LibrarySelection.Artist -> state.activeDetailView == LibraryDetailView.Artists && selection.artist.id == state.selectedArtistId
+                    is LibrarySelection.Album -> state.activeDetailView == LibraryDetailView.Albums && selection.album.id == state.selectedAlbumId
+                    else -> state.activeDetailView == LibraryDetailView.FavoriteSongs
+                }
+            },
+            key = { _, selection ->
+                when (selection) {
+                    is LibrarySelection.Artist -> "artist:${selection.artist.id}"
+                    is LibrarySelection.Album -> "album:${selection.album.id}"
+                    else -> "songs"
+                }
+            },
+            state = listState,
+            onOpen = onKeyOpen,
+            onPlay = { selection ->
+                when (selection) {
+                    is LibrarySelection.Artist -> onArtistDoubleClick?.invoke(selection.artist)
+                    is LibrarySelection.Album -> onAlbumDoubleClick?.invoke(selection.album)
+                    else -> onPlaySongs()
+                }
+            },
+        )
+    }
     Box(modifier = modifier.padding(12.dp)) {
         LazyColumn(
             state = listState,

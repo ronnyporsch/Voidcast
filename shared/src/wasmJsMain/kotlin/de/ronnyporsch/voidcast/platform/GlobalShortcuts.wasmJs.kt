@@ -28,6 +28,43 @@ actual fun installGlobalShortcutListener() {
             event.stopPropagation()
             return@addEventListener
         }
+        // Up/Down select in the list of the sidebar or the main view, unless a text field moves its cursor with them
+        if ((event.key == "ArrowUp" || event.key == "ArrowDown") && !event.altKey && !isTextInputFocused()) {
+            val move = ListMove(
+                step = if (event.key == "ArrowDown") 1 else -1,
+                range = event.shiftKey,
+                add = event.ctrlKey || event.metaKey,
+            )
+            if (GlobalShortcuts.requestListMove(move)) {
+                event.preventDefault()
+                event.stopPropagation()
+            }
+            return@addEventListener
+        }
+        // Enter plays the selected song, unless it's for a text field
+        if (event.key == "Enter" && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && !isTextInputFocused()) {
+            if (GlobalShortcuts.requestListPlay()) {
+                event.preventDefault()
+                event.stopPropagation()
+            }
+            return@addEventListener
+        }
+        // Tab switches between the sidebar and the main view, unless it moves between text fields
+        if (event.key == "Tab" && !event.ctrlKey && !event.metaKey && !event.altKey && !isTextInputFocused()) {
+            if (GlobalShortcuts.requestSwitchArea()) {
+                event.preventDefault()
+                event.stopPropagation()
+            }
+            return@addEventListener
+        }
+        // Page Up/Down move the selected songs of the queue
+        if ((event.key == "PageUp" || event.key == "PageDown") && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+            !event.altKey && !isTextInputFocused() && GlobalShortcuts.requestMoveSelectedSongs(if (event.key == "PageDown") 1 else -1)
+        ) {
+            event.preventDefault()
+            event.stopPropagation()
+            return@addEventListener
+        }
         // Home/End and Page Up/Down move the main view's list, unless a text field moves its cursor with them
         val scroll = when (event.key) {
             "Home" -> ScrollCommand.Top

@@ -50,7 +50,8 @@ import kotlin.math.min
  * selected already). While items are selected, taps select or unselect items instead of opening them, and
  * [TouchSelectionBar] replaces the bottom navigation with actions for them; back ends the selection.
  *
- * Desktop and web select with Ctrl- and Shift-clicks instead; there this does nothing. Create it with
+ * Desktop and web select with Ctrl- and Shift-clicks and the keyboard ([KeyboardSelection]) instead; there this does
+ * nothing. Create it with
  * [rememberTouchSelection] and add [touchSelection] to the lazy list or grid showing the items.
  */
 @Stable
@@ -62,6 +63,7 @@ class TouchSelection<T> internal constructor() {
     internal var items: List<T> = emptyList()
     internal var id: (T) -> String = { it.toString() }
     internal var keys: Map<Any, Int> = emptyMap()
+    internal var key: (Int, T) -> Any = { index, _ -> index }
     internal var onChange: (Set<String>) -> Unit = {}
 
     // State, as composables that only get this object (e.g. TouchSelectionBar) are skipped otherwise when it changes
@@ -122,6 +124,7 @@ fun <T> rememberTouchSelection(
     val selection = remember { TouchSelection<T>() }
     selection.items = items
     selection.id = id
+    selection.key = key
     selection.keys = remember(items) { items.withIndex().associate { (index, item) -> key(index, item) to index } }
     selection.onChange = onChange
     selection.selectedIds = selectedIds

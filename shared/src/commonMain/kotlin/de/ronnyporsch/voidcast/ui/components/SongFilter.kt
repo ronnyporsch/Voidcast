@@ -1,5 +1,10 @@
 package de.ronnyporsch.voidcast.ui.components
 
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -88,6 +93,14 @@ fun rememberSongFilterFocus(listState: LazyListState, itemIndex: Int): SongFilte
     return focus
 }
 
+/** Escape clears the text field with [query] while it has the focus, rather than doing what it does otherwise. */
+fun Modifier.clearOnEscape(query: String, clear: () -> Unit): Modifier = onPreviewKeyEvent { event ->
+    if (event.type == KeyEventType.KeyDown && event.key == Key.Escape && query.isNotEmpty()) {
+        clear()
+        true
+    } else false
+}
+
 /** The "x" at the end of search and filter fields; keeps the normal pointer rather than the text field's I-beam. */
 @Composable
 fun ClearSearchButton(onClick: () -> Unit) {
@@ -130,6 +143,8 @@ fun SongFilterField(
         modifier = modifier
             .fillMaxWidth()
             .padding(contentPadding)
-            .then(if (focus != null) Modifier.focusRequester(focus.requester) else Modifier),
+            .then(if (focus != null) Modifier.focusRequester(focus.requester) else Modifier)
+            .textFieldFocus()
+            .clearOnEscape(query) { onQueryChange("") },
     )
 }

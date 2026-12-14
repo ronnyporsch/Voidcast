@@ -1,5 +1,6 @@
 package de.ronnyporsch.voidcast.ui.screen.settings
 
+import de.ronnyporsch.voidcast.ui.components.textFieldFocus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -106,7 +107,7 @@ fun SettingsScreen(
                     onValueChange = { viewModel.onEvent(SettingsEvent.ServerUrlChanged(it)) },
                     label = { Text("Server URL") },
                     placeholder = { Text(state.serverType.urlPlaceholder) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().textFieldFocus(),
                     singleLine = true,
                     colors = settingsTextFieldColors(),
                     shape = RoundedCornerShape(0.dp),
@@ -118,7 +119,7 @@ fun SettingsScreen(
                     value = state.username,
                     onValueChange = { viewModel.onEvent(SettingsEvent.UsernameChanged(it)) },
                     label = { Text("Username") },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().textFieldFocus(),
                     singleLine = true,
                     colors = settingsTextFieldColors(),
                     shape = RoundedCornerShape(0.dp),
@@ -130,7 +131,7 @@ fun SettingsScreen(
                     label = { Text("Password") },
                     // It isn't kept, so there is none to show
                     placeholder = { Text("Only needed to change the login") },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().textFieldFocus(),
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -379,7 +380,7 @@ fun SettingsScreen(
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             colors = settingsTextFieldColors(),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().textFieldFocus(),
                         )
                     }
                 }

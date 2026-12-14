@@ -1,5 +1,8 @@
 package de.ronnyporsch.voidcast.ui.screen.library
 
+import androidx.compose.ui.unit.Dp
+import de.ronnyporsch.voidcast.ui.components.CollapsedHeaderOverlay
+import de.ronnyporsch.voidcast.ui.components.KeyboardSelection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -18,7 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -93,6 +95,7 @@ fun GenreSongsScreen(
             onPlayAll = { if (songs.isNotEmpty()) onPlay(songs, 0, null) },
             onShuffle = { if (songs.isNotEmpty()) onPlay(songs, 0, true) },
             touchSelection = touchSelection,
+            onSelectionChange = { selectedIds = it },
         )
     }
 }
@@ -143,30 +146,20 @@ fun GenreSongsList(
     onSongShiftClick: (Song, Int) -> Unit = { _, _ -> },
     /** Mobile: selects the songs by touch. */
     touchSelection: TouchSelection<Song>? = null,
+    /** Selects the songs with the keyboard, see [KeyboardSelection]. */
+    onSelectionChange: (Set<String>) -> Unit = {},
+    /** How much of the list's top something covers, e.g. a [CollapsedHeaderOverlay]. */
+    topInset: Dp = 0.dp,
 ) {
     RememberScrollPosition(state, "genre")
+    KeyboardSelection(songs, { it.id }, isSelected, onSelectionChange, ::genreSongKey, state, topInset, onPlay = { index, song -> onSongDoubleClick(song, index) })
     Box(modifier) {
         LazyColumn(
             state = state,
             contentPadding = PaddingValues(bottom = 100.dp),
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (touchSelection != null) Modifier.touchSelection(touchSelection, state) else Modifier)
-                .onKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                    val currentIndex = songs.indexOfFirst { isSelected(it.id) }
-                    when (event.key) {
-                        Key.DirectionDown -> if (currentIndex < songs.size - 1) {
-                            onSongClick(songs[currentIndex + 1], currentIndex + 1)
-                            true
-                        } else false
-                        Key.DirectionUp -> if (currentIndex > 0) {
-                            onSongClick(songs[currentIndex - 1], currentIndex - 1)
-                            true
-                        } else false
-                        else -> false
-                    }
-                },
+                .then(if (touchSelection != null) Modifier.touchSelection(touchSelection, state) else Modifier),
         ) {
             item {
                 Column(
