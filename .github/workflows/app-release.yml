@@ -25,9 +25,6 @@ jobs:
           - name: windows
             os: windows-latest
             tasks: :desktopApp:packageMsi
-          - name: macos
-            os: macos-latest
-            tasks: :desktopApp:packageDmg
           - name: android
             os: ubuntu-latest
             tasks: :androidApp:assembleRelease
@@ -59,10 +56,9 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           mkdir dist
           case "${{ matrix.name }}" in
-            linux|windows|macos)
-              # Only the installers: on macOS the folder also holds the unpacked .app bundle
+            linux|windows)
               find desktopApp/build/compose/binaries/main -type f \
-                \( -name '*.deb' -o -name '*.rpm' -o -name '*.msi' -o -name '*.dmg' \) -exec cp {} dist/ \;
+                \( -name '*.deb' -o -name '*.rpm' -o -name '*.msi' \) -exec cp {} dist/ \;
               ;;
             android)
               cp androidApp/build/outputs/apk/release/androidApp-release.apk "dist/voidcast-$version.apk"

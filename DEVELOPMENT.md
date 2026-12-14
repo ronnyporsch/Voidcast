@@ -76,7 +76,7 @@ Versions come from git tags:
 
 - Apps: the latest `vX.Y.Z` tag, overridable with `-PappVersion=X.Y.Z`. The Android `versionCode` is
   `X*10000 + Y*100 + Z`. Pushing such a tag runs the [app release workflow](./.github/workflows/app-release.yml),
-  which builds every target and attaches them to a GitHub release.
+  which builds the Linux, Windows and Android packages and attaches them to a GitHub release.
 - Jellyfin plugin: the latest `plugin-vX.Y.Z` tag plus the number of commits since then. Pushing such a tag runs the
   [release workflow](./.github/workflows/jellyfin-plugin.yml), which publishes the plugin to the plugin repository
   (see the [plugin README](./jellyfin-plugin/README.md#releasing)).
