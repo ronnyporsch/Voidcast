@@ -487,12 +487,15 @@ class YouTubeService(private val connection: MusicServerConnection) {
             }
             "Failed" -> {
                 runningJobs.remove(jobId)
-                setStatus(songId, DownloadStatus.Failed(message ?: "Download failed"))
+                // The file is saved already if it was importing; losing track of the scan doesn't undo that
+                if (_downloads.value[songId] !is DownloadStatus.Done) setStatus(songId, DownloadStatus.Failed(message ?: "Download failed"))
             }
             else -> {
-                runningJobs.remove(jobId)
+                // Still polled while importing, so the "scanning library" message gets replaced once the scan is done
+                if (state == "Importing") runningJobs[jobId] = songId else runningJobs.remove(jobId)
+                val wasDone = _downloads.value[songId] is DownloadStatus.Done
                 setStatus(songId, DownloadStatus.Done(message ?: "Saved to $path on the server"))
-                songId.youTubeId?.let { videoId -> scope.launch { downloadedTracks(listOf(videoId)) } }
+                if (!wasDone) songId.youTubeId?.let { videoId -> scope.launch { downloadedTracks(listOf(videoId)) } }
             }
         }
     }
