@@ -21,6 +21,7 @@ data class Artist(
     val songCount: Int? = null,
 )
 
+@Serializable
 data class ArtistInfo(
     val biography: String? = null,
     val largeImageUrl: String? = null,

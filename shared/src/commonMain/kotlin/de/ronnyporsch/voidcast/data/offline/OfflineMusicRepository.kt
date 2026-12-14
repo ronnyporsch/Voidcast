@@ -17,17 +17,24 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 
 /** See [OfflineMusicRepository.storedArtist]. */
-class StoredArtist(val albums: List<Album>, val appearsOn: List<Album>, val songs: List<Song>) {
+class StoredArtist(
+    val albums: List<Album>,
+    val appearsOn: List<Album>,
+    val songs: List<Song>,
+    val info: ArtistInfo?,
+) {
     val isEmpty: Boolean get() = albums.isEmpty() && appearsOn.isEmpty() && songs.isEmpty()
 }
 
 /**
  * [server], except that while the server isn't reachable playlists come from [cache] and [downloads], and artists,
  * albums and search results from the downloaded songs ([OfflineLibrary]); downloaded songs play from their [files].
+ * Albums and artists as last loaded are kept in [pages], to show them right away the next time.
  */
 class OfflineMusicRepository(
     private val server: MusicRepository,
     private val cache: PlaylistCache,
+    private val pages: PageCache,
     private val downloads: PlaylistDownloads,
     private val files: SongFileStore?,
 ) : MusicRepository by server {
@@ -63,19 +70,24 @@ class OfflineMusicRepository(
     /** The playlist with its songs as stored on the device (downloaded, or as last opened), without asking the server. */
     suspend fun storedPlaylist(playlistId: String): Playlist? = downloads.playlist(playlistId) ?: cache.playlist(playlistId)
 
-    /** The album with its downloaded songs, without asking the server. */
-    suspend fun storedAlbum(albumId: String): Album? = library().album(albumId)
+    /** The album as last loaded, else with its downloaded songs, without asking the server. */
+    suspend fun storedAlbum(albumId: String): Album? = pages.album(albumId) ?: library().album(albumId)
 
     /**
-     * What the downloaded songs tell about the artist [artistId] (without one, the one named [artistName]), without
-     * asking the server.
+     * The artist [artistId] (without one, the one named [artistName]) as last loaded, else what the downloaded songs
+     * tell about it, without asking the server.
      */
     suspend fun storedArtist(artistId: String?, artistName: String): StoredArtist {
         val library = library()
-        val id = artistId ?: library.artist(artistName)?.id?.takeIf { it.isNotBlank() }
-        val albums = id?.let { library.albumsOf(it) }.orEmpty()
+        val id = artistId ?: pages.artistId(artistName) ?: library.artist(artistName)?.id?.takeIf { it.isNotBlank() }
+        val albums = id?.let { pages.artistAlbums(it) ?: library.albumsOf(it) }.orEmpty()
         val albumIds = albums.map { it.id }
-        return StoredArtist(albums, library.appearsOn(artistName, albumIds), library.songsOf(artistName, albumIds))
+        return StoredArtist(
+            albums = albums,
+            appearsOn = pages.appearsOn(artistName) ?: library.appearsOn(artistName, albumIds),
+            songs = pages.artistSongs(artistName) ?: library.songsOf(artistName, albumIds),
+            info = id?.let { pages.artistInfo(it) },
+        )
     }
 
     /** What [search] finds among the downloaded songs, without asking the server. */
@@ -85,16 +97,24 @@ class OfflineMusicRepository(
         server.getArtists().recoverOffline { library().artists.ifEmpty { null } }
 
     override suspend fun getArtistAlbums(artistId: String): Result<List<Album>> =
-        server.getArtistAlbums(artistId).recoverOffline { library().albumsOf(artistId) }
+        server.getArtistAlbums(artistId)
+            .onSuccess { pages.putArtistAlbums(artistId, it) }
+            .recoverOffline { library().albumsOf(artistId) }
 
     override suspend fun getAppearsOnAlbums(artistName: String, ownAlbumIds: List<String>): Result<List<Album>> =
-        server.getAppearsOnAlbums(artistName, ownAlbumIds).recoverOffline { library().appearsOn(artistName, ownAlbumIds) }
+        server.getAppearsOnAlbums(artistName, ownAlbumIds)
+            .onSuccess { pages.putAppearsOn(artistName, it) }
+            .recoverOffline { library().appearsOn(artistName, ownAlbumIds) }
 
     override suspend fun getArtistInfo(artistId: String): Result<ArtistInfo> =
-        server.getArtistInfo(artistId).recoverOffline { ArtistInfo() }
+        server.getArtistInfo(artistId)
+            .onSuccess { pages.putArtistInfo(artistId, it) }
+            .recoverOffline { ArtistInfo() }
 
     override suspend fun getAlbum(albumId: String): Result<Album> =
-        server.getAlbum(albumId).recoverOffline { library().album(albumId) }
+        server.getAlbum(albumId)
+            .onSuccess { pages.putAlbum(it) }
+            .recoverOffline { library().album(albumId) }
 
     override suspend fun getAlbums(): Result<List<Album>> =
         server.getAlbums().recoverOffline { library().albums.map { it.copy(songs = emptyList()) }.ifEmpty { null } }
@@ -117,13 +137,17 @@ class OfflineMusicRepository(
 
     // Artists without an id are looked up by name again, so the songs crediting them get found
     override suspend fun findArtistByName(name: String): Result<Artist?> =
-        server.findArtistByName(name).recoverOffline { library().artist(name)?.takeIf { it.id.isNotBlank() } }
+        server.findArtistByName(name)
+            .onSuccess { artist -> artist?.id?.takeIf { it.isNotBlank() }?.let { pages.putArtistId(name, it) } }
+            .recoverOffline { library().artist(name)?.takeIf { it.id.isNotBlank() } }
 
     override suspend fun findSongsByArtistName(name: String): Result<List<Song>> =
         server.findSongsByArtistName(name).recoverOffline { library().songsOf(name, emptyList()) }
 
     override suspend fun getSongsForArtist(artistName: String, albumIds: List<String>): Result<List<Song>> =
-        server.getSongsForArtist(artistName, albumIds).recoverOffline { library().songsOf(artistName, albumIds) }
+        server.getSongsForArtist(artistName, albumIds)
+            .onSuccess { pages.putArtistSongs(artistName, it) }
+            .recoverOffline { library().songsOf(artistName, albumIds) }
 
     override suspend fun search(query: String): Result<SearchResults> =
         server.search(query).recoverOffline { searchStored(query) }

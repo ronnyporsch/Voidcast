@@ -175,8 +175,8 @@ class ArtistAlbumsViewModel(
     }
 
     /**
-     * Shows what the downloaded songs tell about the artist until the server answers, which on a bad connection can
-     * take long. Call before asking the server, so its answers replace this.
+     * Shows the artist as last loaded, or what the downloaded songs tell about it, until the server answers, which on a
+     * bad connection can take long. Call before asking the server, so its answers replace this.
      */
     private suspend fun showStored(id: String?) {
         if (storedShown) return
@@ -187,6 +187,9 @@ class ArtistAlbumsViewModel(
                 albums = stored.albums.newestFirst(),
                 appearsOnAlbums = stored.appearsOn.newestFirst(),
                 songs = stored.songs.newestAlbumsFirst(),
+                biography = biography ?: stored.info?.biography,
+                largeImageUrl = largeImageUrl ?: stored.info?.largeImageUrl,
+                similarArtists = similarArtists.ifEmpty { stored.info?.similarArtists.orEmpty() },
                 isLoading = false,
                 isSongsLoading = stored.songs.isEmpty() && isSongsLoading,
                 isRefreshing = true,

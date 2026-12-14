@@ -78,7 +78,7 @@ class AlbumDetailViewModel(
     private fun loadAlbum() {
         setState { copy(isLoading = true) }
         launch {
-            // Its downloaded songs until the server answers, which on a bad connection can take long
+            // As last loaded, or its downloaded songs, until the server answers, which on a bad connection can take long
             if (!albumId.isYouTubeId) {
                 repository.storedAlbum(albumId)?.let { stored -> setState { copy(album = stored, isLoading = false, isRefreshing = true) } }
             }

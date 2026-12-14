@@ -8,6 +8,7 @@ import de.ronnyporsch.voidcast.data.jellyfin.JellyfinSession
 import de.ronnyporsch.voidcast.data.jellyfin.PluginInfoDto
 import de.ronnyporsch.voidcast.data.offline.OfflineMusicRepository
 import de.ronnyporsch.voidcast.data.offline.PlaylistCache
+import de.ronnyporsch.voidcast.data.offline.PageCache
 import de.ronnyporsch.voidcast.data.offline.PlaylistDownloads
 import de.ronnyporsch.voidcast.data.youtube.isYouTubeImageUrl
 import de.ronnyporsch.voidcast.data.youtube.resizeYouTubeThumbnail
@@ -71,7 +72,7 @@ class MusicServerConnection(private val settingsHolder: SettingsHolder) {
         !settingsHolder.settings.value.downloadOnlyOnWifi || isOnWifi.value
     }
 
-    val repository = OfflineMusicRepository(online, PlaylistCache(::serverKey), downloads, songFiles)
+    val repository = OfflineMusicRepository(online, PlaylistCache(::serverKey), PageCache(::serverKey), downloads, songFiles)
 
     /** The user's favorite songs, albums and artists on the connected server. */
     val favorites = Favorites(online)
