@@ -197,15 +197,20 @@ class PlayerViewModel(
                 .collectLatest { song -> if (song != null && song.id != lyricsSongId) loadLyrics(song) }
         }
         launch {
+            // Also when the same song switches between video and audio, e.g. when handed to a remote device
             state
-                .map { it.playback.currentSong }
-                .distinctUntilChanged { old, new -> old?.id == new?.id }
-                .collectLatest { song ->
-                    setState { copy(audioFormat = song?.audioFormat, videoFormat = null) }
-                    // Videos have their own audio stream, see loadVideoFormat
-                    if (song != null && song.audioFormat == null && !playsAsVideo(song)) {
-                        // Only informational, e.g. offline there is none
-                        repository.getAudioFormat(song).getOrNull()?.let { setState { copy(audioFormat = it) } }
+                .map { it.playback.currentSong to it.isVideo }
+                .distinctUntilChanged { (oldSong, oldVideo), (newSong, newVideo) ->
+                    oldSong?.id == newSong?.id && oldVideo == newVideo
+                }
+                .collectLatest { (song, isVideo) ->
+                    if (song != null && isVideo) {
+                        // Videos have their own audio stream
+                        loadVideoFormat(song)
+                    } else {
+                        videoFormatJob?.cancel()
+                        setState { copy(audioFormat = song?.audioFormat, videoFormat = null) }
+                        if (song != null && song.audioFormat == null) loadAudioFormat(song)
                     }
                 }
         }
@@ -870,6 +875,19 @@ class PlayerViewModel(
         loadVideoFormat(song)
     }
 
+    /** Codec and bitrate of the current audio song; only informational, e.g. offline there is none. */
+    private suspend fun loadAudioFormat(song: Song) {
+        // A few tries: e.g. looking up a YouTube Music stream can fail once in a while
+        repeat(3) { attempt ->
+            val result = repository.getAudioFormat(song)
+            if (result.isSuccess) {
+                result.getOrNull()?.let { setState { copy(audioFormat = it) } }
+                return
+            }
+            delay(2000L * (attempt + 1))
+        }
+    }
+
     private var videoFormatJob: Job? = null
 
     /** Codecs and bitrates of the streams the current video plays with; only informational. */
@@ -895,7 +913,6 @@ class PlayerViewModel(
         if (videoUrl != null) {
             audioPlayer.setGain(0f)
             audioPlayer.playVideo(videoUrl)
-            loadVideoFormat(song)
             return
         }
         val url = streamUrl(song)
