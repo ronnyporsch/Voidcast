@@ -30,6 +30,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 class PlayerViewModel(
     private val audioPlayer: AudioPlayer,
@@ -59,6 +61,13 @@ class PlayerViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), currentState.playback.positionMs)
 
     private fun PlayerState.withoutPosition() = copy(playback = playback.copy(positionMs = 0))
+
+    /**
+     * When [playPrevious] last went back to the start of the song. The player reports the new position only after a
+     * while (VLC seeks asynchronously, and reloads streams it can't seek back in), so until then a press of previous
+     * still sees the old one.
+     */
+    private var restartedAt: TimeSource.Monotonic.ValueTimeMark? = null
 
     private var hasAutoAdvanced = false
     private var hasPreparedNext = false
@@ -321,6 +330,7 @@ class PlayerViewModel(
             is PlayerEvent.PlayQueueIndex -> playQueueIndex(event.index)
             is PlayerEvent.PlayNow -> playNow(event.song)
             is PlayerEvent.SeekTo -> {
+                restartedAt = null
                 audioPlayer.seekTo(event.positionMs)
                 setState { copy(playback = playback.copy(positionMs = event.positionMs)) }
             }
@@ -995,20 +1005,23 @@ class PlayerViewModel(
 
     private fun playPrevious() {
         val state = currentState.playback
-        if (state.positionMs > 3000) {
+        val prevIndex = state.currentIndex - 1
+        val justRestarted = restartedAt?.let { it.elapsedNow() < 3.seconds } == true
+        // Without a song before it, the song only starts over
+        if (prevIndex < 0 || (state.positionMs > 3000 && !justRestarted)) {
             audioPlayer.seekTo(0)
+            restartedAt = TimeSource.Monotonic.markNow()
+            setState { copy(playback = playback.copy(positionMs = 0)) }
             return
         }
-        val prevIndex = state.currentIndex - 1
-        if (prevIndex >= 0) {
-            hasAutoAdvanced = false
-            hasPreparedNext = false
-            hasCrossfadeStarted = false
-            setState {
-                copy(playback = playback.movedTo(prevIndex))
-            }
-            playCurrent()
+        restartedAt = null
+        hasAutoAdvanced = false
+        hasPreparedNext = false
+        hasCrossfadeStarted = false
+        setState {
+            copy(playback = playback.movedTo(prevIndex))
         }
+        playCurrent()
     }
 
     /**
