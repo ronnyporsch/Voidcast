@@ -118,8 +118,8 @@ class PlaylistDownloads(
 ) {
     val isSupported: Boolean get() = files != null
 
-    /** Whether downloaded songs can be sent to other apps, see [shareSongs]. */
-    val canShare: Boolean get() = files != null && sharer != null
+    /** Whether songs and links can be sent to other apps, see [shareSongs] and [shareLinks]. */
+    val canShare: Boolean get() = sharer != null
 
     // One thread, so the state below needs no locking; the downloads themselves run on the file store's dispatcher
     private val dispatcher = Dispatchers.Default.limitedParallelism(1)
@@ -207,18 +207,37 @@ class PlaylistDownloads(
         }
     }
 
-    /** Lets the user send the files of those of [songs] that are downloaded to another app. */
-    fun shareSongs(songs: List<Song>) {
-        val files = files ?: return
-        val sharer = sharer ?: return
-        val shared = songs.mapNotNull { song ->
-            val artist = song.artists.joinToString { it.name }.ifBlank { song.artist }
-            files.uriOf(song.id)?.let { SharedSongFile(it, if (artist.isBlank()) song.title else "$artist - ${song.title}") }
+    /**
+     * Lets the user send the files of [songs] to another app: those that are downloaded from the device, the others
+     * fetched from the server first, in their original format. The returned job ends once the app picker is shown.
+     */
+    fun shareSongs(songs: List<Song>): Job {
+        val sharer = sharer ?: return Job().apply { complete() }
+        return scope.launch {
+            try {
+                files?.awaitLoaded()
+                val shared = songs.map { song ->
+                    val artist = song.artists.joinToString { it.name }.ifBlank { song.artist }
+                    val uri = files?.uriOf(song.id) ?: repository.getDownloadUrl(song.id)
+                    SharedSongFile(uri, if (artist.isBlank()) song.title else "$artist - ${song.title}")
+                }
+                if (shared.isEmpty()) return@launch
+                sharer.share(shared)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _shareErrors.tryEmit("Couldn't share: ${e.message}")
+            }
         }
-        if (shared.isEmpty()) return
+    }
+
+    /** Lets the user send [urls], one per line, to another app. */
+    fun shareLinks(urls: List<String>) {
+        val sharer = sharer ?: return
+        if (urls.isEmpty()) return
         scope.launch {
             try {
-                sharer.share(shared)
+                sharer.shareText(urls.joinToString("\n"))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

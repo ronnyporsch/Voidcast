@@ -16,7 +16,11 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -34,9 +38,14 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
+import de.ronnyporsch.voidcast.data.repository.MusicRepository
 import de.ronnyporsch.voidcast.domain.model.Song
+import de.ronnyporsch.voidcast.domain.model.youTubeUrl
+import de.ronnyporsch.voidcast.ui.LocalMusicRepository
 import de.ronnyporsch.voidcast.getPlatform
 import de.ronnyporsch.voidcast.ui.theme.AccentColor
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -209,6 +218,20 @@ private fun Modifier.touchSelection(
     }
 }
 
+/** What of the selected songs can be shared: their [files] (fetched from the server unless downloaded), and YouTube [links]. */
+private class ShareOptions(val files: List<Song>, val links: List<String>)
+
+/** The songs from YouTube have their link; those in the library have one if they were downloaded from YouTube. */
+private suspend fun shareOptions(
+    songs: List<Song>,
+    repository: MusicRepository,
+): ShareOptions = coroutineScope {
+    val links = songs.map { song ->
+        async { song.youTubeUrl ?: repository.getSourceUrl(song).getOrNull() }
+    }.awaitAll().filterNotNull().distinct()
+    ShareOptions(songs, links)
+}
+
 /** What [SelectionActionBar] shows and acts on. */
 class SelectionBarContent(
     val count: Int,
@@ -265,8 +288,9 @@ fun SelectionActionBar(content: SelectionBarContent) {
     val addToQueue = LocalAddToQueue.current
     val editor = LocalPlaylistEditor.current
     val songDownloads = LocalSongDownloads.current
-    val downloadedSongIds = LocalDownloadedSongIds.current
-    val currentDownloadedSongIds by rememberUpdatedState(downloadedSongIds)
+    val repository = LocalMusicRepository.current
+    // What the share button found to share, when it's both files and links: the user picks
+    var shareMenu by remember { mutableStateOf<ShareOptions?>(null) }
     val scope = rememberCoroutineScope()
     val currentContent by rememberUpdatedState(content)
     var isLoading by remember { mutableStateOf(false) }
@@ -303,20 +327,60 @@ fun SelectionActionBar(content: SelectionBarContent) {
             Spacer(Modifier.width(8.dp))
         }
         if (songDownloads?.canShare == true) {
-            TooltipIconButton(
-                onClick = {
-                    withSongs { songs ->
-                        // Only downloaded songs have files to share
-                        val shareable = songs.filter { it.id in currentDownloadedSongIds }
-                        if (shareable.isNotEmpty()) {
-                            songDownloads.shareSongs(shareable)
-                            currentContent.onClear()
-                        }
+            // Fetching songs that aren't downloaded from the server can take a moment: the bar stays, loading, till then
+            fun shareFiles(songs: List<Song>) {
+                isLoading = true
+                scope.launch {
+                    try {
+                        songDownloads.shareSongs(songs).join()
+                    } finally {
+                        isLoading = false
                     }
-                },
-                icon = Icons.Default.Share,
-                contentDescription = "Share",
-            )
+                    currentContent.onClear()
+                }
+            }
+            Box {
+                TooltipIconButton(
+                    onClick = {
+                        if (isLoading) return@TooltipIconButton
+                        isLoading = true
+                        scope.launch {
+                            val options = try {
+                                shareOptions(currentContent.songs(), repository)
+                            } finally {
+                                isLoading = false
+                            }
+                            when {
+                                options.files.isEmpty() -> {}
+                                options.links.isEmpty() -> shareFiles(options.files)
+                                else -> shareMenu = options
+                            }
+                        }
+                    },
+                    icon = Icons.Default.Share,
+                    contentDescription = "Share",
+                )
+                DropdownMenu(expanded = shareMenu != null, onDismissRequest = { shareMenu = null }) {
+                    val options = shareMenu ?: return@DropdownMenu
+                    DropdownMenuItem(
+                        text = { Text(if (options.files.size > 1) "Share ${options.files.size} files" else "Share file") },
+                        leadingIcon = { Icon(Icons.Default.AudioFile, contentDescription = null) },
+                        onClick = {
+                            shareMenu = null
+                            shareFiles(options.files)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (options.links.size > 1) "Share ${options.links.size} YouTube links" else "Share YouTube link") },
+                        leadingIcon = { YouTubeIcon(size = 20.dp) },
+                        onClick = {
+                            shareMenu = null
+                            songDownloads.shareLinks(options.links)
+                            currentContent.onClear()
+                        },
+                    )
+                }
+            }
         }
         if (addToQueue != null) {
             TooltipIconButton(

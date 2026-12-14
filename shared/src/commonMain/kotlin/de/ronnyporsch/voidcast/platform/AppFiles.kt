@@ -36,12 +36,18 @@ interface SongFileStore {
 /** Null where songs can't be downloaded. */
 expect fun createSongFileStore(): SongFileStore?
 
-/** A downloaded song to give to another app: [uri] of its file, see [SongFileStore.uriOf], and its name without extension. */
+/**
+ * A song to give to another app: [uri] of its file, see [SongFileStore.uriOf], or the http(s) URL to fetch it from if it
+ * isn't downloaded; and its name without extension.
+ */
 class SharedSongFile(val uri: String, val name: String)
 
-fun interface SongFileSharer {
+interface SongFileSharer {
     /** Lets the user pick an app to send [files] to. Throws if that fails. */
     suspend fun share(files: List<SharedSongFile>)
+
+    /** Lets the user pick an app to send [text], e.g. links, to. Throws if that fails. */
+    suspend fun shareText(text: String)
 }
 
 /** Null where songs can't be shared with other apps. */

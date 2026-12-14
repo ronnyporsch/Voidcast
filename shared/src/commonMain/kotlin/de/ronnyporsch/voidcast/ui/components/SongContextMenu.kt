@@ -488,13 +488,12 @@ fun SongContextMenu(
                         },
                     )
                 }
-                val shareable = songs.filter { it.id in downloadedSongIds }
-                if (songDownloads.canShare && shareable.isNotEmpty()) {
+                if (songDownloads.canShare && songs.isNotEmpty()) {
                     DropdownMenuItem(
                         text = { Text("Share") },
                         leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
                         onClick = {
-                            songDownloads.shareSongs(shareable)
+                            songDownloads.shareSongs(songs)
                             finish()
                         },
                     )
