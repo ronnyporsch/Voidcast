@@ -1,6 +1,8 @@
 package de.ronnyporsch.voidcast.ui.screen.wrapped
 
 import de.ronnyporsch.voidcast.data.jellyfin.WrappedDto
+import de.ronnyporsch.voidcast.domain.model.PlaybackSettings
+import de.ronnyporsch.voidcast.domain.model.Song
 import de.ronnyporsch.voidcast.platform.AudioPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -11,13 +13,31 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Library songs looked up for the slides the top songs have none for, as song ids: the songs of artists by name, of
- * albums by id, and of the top genre (those played in the period first).
+ * albums by id, and of the top genre (those played in the period first). Also the gains of the songs, by id, of those
+ * the server knows one of: of the stats' own songs, looked up all at once, and of the songs looked up here.
  */
 data class SoundtrackLookups(
     val artistSongs: Map<String, List<String>> = emptyMap(),
     val albumSongs: Map<String, List<String>> = emptyMap(),
     val genreSongs: List<String> = emptyList(),
-)
+    val trackGains: Map<String, Float> = emptyMap(),
+    /** Whether the gains of the stats' own songs are in [trackGains], or couldn't be looked up; nothing plays before. */
+    val gainsLoaded: Boolean = false,
+) {
+    fun withGainsOf(songs: List<Song>): SoundtrackLookups =
+        copy(trackGains = trackGains + songs.mapNotNull { song -> song.trackGain?.let { song.id to it } })
+}
+
+/**
+ * What makes a song with [trackGain] as loud as the songs of the queue, played on its own as the soundtrack plays it
+ * (so without its album's gain, see [de.ronnyporsch.voidcast.domain.model.normalizationGain]); 0 if turned off.
+ */
+internal fun soundtrackGain(trackGain: Float?, settings: PlaybackSettings): Float =
+    if (settings.normalizationEnabled) (trackGain ?: settings.typicalGainDb ?: 0f).coerceAtMost(0f) else 0f
+
+/** The ids of the songs the stats name themselves, whose gains are looked up all at once. */
+internal fun WrappedDto.ownSongIds(): List<String> =
+    (topSongs.mapNotNull { it.id } + listOfNotNull(onRepeat?.song?.id, mostSkipped?.song?.id)).distinct()
 
 /** The slides whose song is about something of theirs, in the order they get to pick; the others get what's left. */
 private val THEMED_SLIDES = listOf(
@@ -86,8 +106,11 @@ class WrappedSoundtrack(
     private var job: Job? = null
     private var currentSongId: String? = null
 
-    /** Plays [songId], or fades out if null; the song already playing keeps playing. */
-    fun play(songId: String?) {
+    /**
+     * Plays [songId] [gainDb] decibels quieter (see [AudioPlayer.setGain]), or fades out if null; the song already
+     * playing keeps playing.
+     */
+    fun play(songId: String?, gainDb: Float = 0f) {
         if (songId == currentSongId) return
         currentSongId = songId
         val previous = job
@@ -102,7 +125,7 @@ class WrappedSoundtrack(
                 players[current].stop()
                 return@launch
             }
-            if (!start(next, songId)) {
+            if (!start(next, songId, gainDb)) {
                 // Couldn't be played: better what was playing than nothing
                 players[next].stop()
                 return@launch
@@ -115,6 +138,9 @@ class WrappedSoundtrack(
     /** Fades out and stops, e.g. while something else plays. */
     fun stop() = play(null)
 
+    /** Plays everything [boostDb] decibels louder, like the queue, see [AudioPlayer.setBoost]. */
+    fun setBoost(boostDb: Int) = players.forEach { it.setBoost(boostDb) }
+
     fun release() {
         job?.cancel()
         players.forEach { it.release() }
@@ -126,9 +152,10 @@ class WrappedSoundtrack(
     }
 
     /** Starts [songId] on the (silent) player [index] at the part to be heard; false if it doesn't start. */
-    private suspend fun start(index: Int, songId: String): Boolean {
+    private suspend fun start(index: Int, songId: String, gainDb: Float): Boolean {
         val player = players[index]
         player.stop()
+        player.setGain(gainDb)
         player.play(streamUrl(songId))
         // The state may still be the last song's for a moment, which was further in than this one just started
         val duration = withTimeoutOrNull(START_TIMEOUT_MS) {

@@ -922,7 +922,7 @@ fun App() {
                     }
 
                     is Screen.Wrapped -> {
-                        val vm = remember { WrappedViewModel(connection.jellyfinApi, repository) }
+                        val vm = remember { WrappedViewModel(connection.jellyfinApi, repository, connection.jellyfinLibrary) }
                         // Wrapped plays songs of its own instead of the queue, which carries on afterwards
                         DisposableEffect(Unit) {
                             val status = playerViewModel.currentState.playback.status
@@ -934,6 +934,7 @@ fun App() {
                             viewModel = vm,
                             streamUrl = repository::getStreamUrl,
                             queuePlaying = playerState.playback.status == PlaybackStatus.Playing,
+                            playback = settingsHolder.settings.collectAsState().value.playback,
                         )
                     }
                 }

@@ -4,7 +4,9 @@ import de.ronnyporsch.voidcast.data.jellyfin.WrappedAlbumDto
 import de.ronnyporsch.voidcast.data.jellyfin.WrappedArtistDto
 import de.ronnyporsch.voidcast.data.jellyfin.WrappedDto
 import de.ronnyporsch.voidcast.data.jellyfin.WrappedRepeatDto
+import de.ronnyporsch.voidcast.data.jellyfin.WrappedSkipDto
 import de.ronnyporsch.voidcast.data.jellyfin.WrappedSongDto
+import de.ronnyporsch.voidcast.domain.model.PlaybackSettings
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -57,5 +59,23 @@ class WrappedSoundtrackTest {
         val plan = planSoundtrack(gone, slidesOf(gone))
         assertFalse(plan.containsKey(Slide.Intro))
         assertEquals(emptyMap(), plan)
+    }
+
+    @Test
+    fun gainsOfTheStatsOwnSongsAreLookedUpOnce() {
+        val withSkip = wrapped.copy(mostSkipped = WrappedSkipDto(song = song("s3")))
+        assertEquals(listOf("s1", "s2", "s3", "s4", "r1"), withSkip.ownSongIds())
+    }
+
+    @Test
+    fun soundtrackPlaysAsLoudAsTheQueue() {
+        val settings = PlaybackSettings(normalizationEnabled = true, typicalGainDb = -7f)
+        assertEquals(-9f, soundtrackGain(-9f, settings))
+        // Songs aren't amplified
+        assertEquals(0f, soundtrackGain(3f, settings))
+        // Songs without one get what songs usually get
+        assertEquals(-7f, soundtrackGain(null, settings))
+        assertEquals(0f, soundtrackGain(null, settings.copy(typicalGainDb = null)))
+        assertEquals(0f, soundtrackGain(-9f, settings.copy(normalizationEnabled = false)))
     }
 }

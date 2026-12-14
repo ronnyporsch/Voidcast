@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.sp
 import de.ronnyporsch.voidcast.data.jellyfin.WrappedArtistDto
 import de.ronnyporsch.voidcast.data.jellyfin.WrappedDto
 import de.ronnyporsch.voidcast.data.jellyfin.WrappedSongDto
+import de.ronnyporsch.voidcast.domain.model.PlaybackSettings
 import de.ronnyporsch.voidcast.platform.createAudioPlayer
 import de.ronnyporsch.voidcast.ui.LocalCoverArtUrlProvider
 import de.ronnyporsch.voidcast.ui.components.CoverArtImage
@@ -87,14 +88,16 @@ import kotlin.math.roundToLong
 /**
  * The user's listening stats of a period as Spotify Wrapped style story slides, each with a fitting song playing.
  * [streamUrl] is that of a song by id; while [queuePlaying] (the user started the queue again), the songs stay quiet.
+ * The songs play as loud as in the queue, with its normalization and boost of [playback].
  */
 @Composable
-fun WrappedScreen(viewModel: WrappedViewModel, streamUrl: (String) -> String, queuePlaying: Boolean) {
+fun WrappedScreen(viewModel: WrappedViewModel, streamUrl: (String) -> String, queuePlaying: Boolean, playback: PlaybackSettings) {
     val state by viewModel.state.collectAsState()
     var pickingDays by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val soundtrack = remember { WrappedSoundtrack(createAudioPlayer(), createAudioPlayer(), scope, streamUrl) }
     DisposableEffect(soundtrack) { onDispose { soundtrack.release() } }
+    LaunchedEffect(soundtrack, playback.volumeBoostDb) { soundtrack.setBoost(playback.volumeBoostDb) }
     var muted by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -149,6 +152,7 @@ fun WrappedScreen(viewModel: WrappedViewModel, streamUrl: (String) -> String, qu
                         periodLabel = state.period.label(state.today),
                         soundtrack = soundtrack,
                         lookups = state.soundtrackLookups,
+                        playback = playback,
                         silent = muted || queuePlaying,
                         muted = muted,
                         onToggleMute = { muted = !muted },
@@ -277,6 +281,7 @@ private fun WrappedStories(
     periodLabel: String,
     soundtrack: WrappedSoundtrack,
     lookups: SoundtrackLookups,
+    playback: PlaybackSettings,
     silent: Boolean,
     muted: Boolean,
     onToggleMute: () -> Unit,
@@ -285,12 +290,14 @@ private fun WrappedStories(
     val pagerState = rememberPagerState { slides.size }
     val scope = rememberCoroutineScope()
 
-    // The song of the slide shown. Songs looked up later may change the plan, but not the song of a slide played already
+    // The song of the slide shown. Songs looked up later may change the plan, but not the song of a slide played already.
+    // Nothing plays before the gains are known, the first song would play too loud
     val plan = remember(wrapped, lookups) { planSoundtrack(wrapped, slides, lookups) }
     val playedSongs = remember(wrapped) { mutableMapOf<Slide, String>() }
     val shownSlide = slides[pagerState.settledPage]
-    val songId = playedSongs[shownSlide] ?: plan[shownSlide]?.also { playedSongs[shownSlide] = it }
-    LaunchedEffect(songId, silent) { soundtrack.play(songId.takeUnless { silent }) }
+    val songId = if (!lookups.gainsLoaded) null else playedSongs[shownSlide] ?: plan[shownSlide]?.also { playedSongs[shownSlide] = it }
+    val gainDb = soundtrackGain(songId?.let { lookups.trackGains[it] }, playback)
+    LaunchedEffect(songId, silent) { soundtrack.play(songId.takeUnless { silent }, gainDb) }
     DisposableEffect(soundtrack) { onDispose { soundtrack.stop() } }
 
     Box(
