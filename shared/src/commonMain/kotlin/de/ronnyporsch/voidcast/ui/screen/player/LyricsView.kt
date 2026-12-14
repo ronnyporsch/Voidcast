@@ -19,6 +19,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +33,10 @@ import de.ronnyporsch.voidcast.domain.model.Lyrics
 import de.ronnyporsch.voidcast.ui.components.VerticalScrollbar
 import de.ronnyporsch.voidcast.ui.theme.AccentColor
 import de.ronnyporsch.voidcast.ui.theme.SpotifyLightGray
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.isActive
 
 /** Lyrics of the current song; synced lyrics follow [positionMs] and seek to a line when it's clicked. */
 @Composable
@@ -60,10 +68,27 @@ private fun LyricLines(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit)
     // -1 before the first line starts
     val currentIndex = if (synced) lyrics.lines.indexOfLast { it.startMs!! <= positionMs } else -1
 
+    // Following the current line stops once the user scrolls, until they click a line or the song changes
+    var autoScroll by remember(lyrics) { mutableStateOf(true) }
+    var programmaticScroll by remember { mutableStateOf(false) }
+
     LaunchedEffect(lyrics) { listState.scrollToItem(0) }
-    LaunchedEffect(currentIndex) {
-        // Don't fight the user while they scroll through the lyrics
-        if (synced && !listState.isScrollInProgress) listState.animateScrollToItem(currentIndex.coerceAtLeast(0))
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }
+            .filter { it && !programmaticScroll }
+            .collect { autoScroll = false }
+    }
+    LaunchedEffect(currentIndex, autoScroll) {
+        if (!synced || !autoScroll) return@LaunchedEffect
+        programmaticScroll = true
+        try {
+            listState.animateScrollToItem(currentIndex.coerceAtLeast(0))
+        } catch (e: CancellationException) {
+            // The animation was interrupted by the user scrolling, not by this effect being cancelled
+            if (currentCoroutineContext().isActive) autoScroll = false else throw e
+        } finally {
+            programmaticScroll = false
+        }
     }
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -100,7 +125,10 @@ private fun LyricLines(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit)
                         .widthIn(max = 640.dp)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .then(if (startMs != null && synced) Modifier.clickable { onSeek(startMs) } else Modifier)
+                        .then(if (startMs != null && synced) Modifier.clickable {
+                            autoScroll = true
+                            onSeek(startMs)
+                        } else Modifier)
                         .padding(horizontal = 8.dp, vertical = if (synced) 6.dp else 2.dp),
                 )
             }
