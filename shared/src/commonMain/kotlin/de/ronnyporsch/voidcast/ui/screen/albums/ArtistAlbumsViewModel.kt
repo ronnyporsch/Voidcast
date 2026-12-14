@@ -46,23 +46,18 @@ class ArtistAlbumsViewModel(
         }
     }
 
-    /**
-     * The YouTube Music artist of the same name, to switch to: as last found right away, then as searched for. Its
-     * page gets loaded meanwhile, so switching to it shows it right away.
-     */
+    /** The YouTube Music artist of the same name, to switch to: as last found right away, then as searched for. */
     private fun findYouTubeArtist() {
         if (artistName.isBlank()) return
         launch {
             val stored = repository.storedYouTubeArtist(artistName)
             if (stored != null) setState { copy(otherSourceArtist = otherSourceArtist ?: stored) }
             youTube.capabilities.first { it.available }
-            stored?.let { youTube.prefetchArtist(it.id) }
             runCatching { youTube.searchArtists(artistName) }
                 .onSuccess { artists ->
                     val match = artists.firstOrNull { it.name.equals(artistName, ignoreCase = true) }
                     setState { copy(otherSourceArtist = match) }
                     repository.putYouTubeArtist(artistName, match)
-                    match?.let { youTube.prefetchArtist(it.id) }
                 }
         }
     }

@@ -229,20 +229,12 @@ class YouTubeService(private val connection: MusicServerConnection) {
     private class ArtistPageEntry(val page: Deferred<YouTubeArtist>, val loaded: TimeMark)
 
     private val artistPagesMutex = Mutex()
-    /** Artist pages loaded or loading, see [prefetchArtist], by artist id; the most recently loaded last. */
+    /** Artist pages loaded or loading, see [getArtist], by artist id; the most recently loaded last. */
     private val artistPages = LinkedHashMap<String, ArtistPageEntry>()
 
     /**
-     * Starts loading the artist [artistId] (see [getArtist]) for opening it soon, e.g. when switching to it, so it then
-     * shows right away.
-     */
-    fun prefetchArtist(artistId: String) {
-        scope.launch { artistPage(artistId) }
-    }
-
-    /**
      * [artistId] is a YouTube Music artist id, i.e. with [YOUTUBE_SONG_ID_PREFIX]. A page loaded (or loading) in the
-     * last [ARTIST_PAGE_MAX_AGE], e.g. by [prefetchArtist], is used rather than loading it again.
+     * last [ARTIST_PAGE_MAX_AGE] is used rather than loading it again, e.g. when switching back to it.
      */
     suspend fun getArtist(artistId: String): YouTubeArtist {
         val page = artistPage(artistId)
