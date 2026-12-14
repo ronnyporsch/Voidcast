@@ -1,12 +1,17 @@
 package de.ronnyporsch.voidcast.platform
 
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Looper
 import android.os.SystemClock
 import androidx.annotation.OptIn
+import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -51,8 +56,19 @@ actual fun createSystemMediaControls(
     // Binding a controller starts the service, which then shows the notification (in the foreground) while playing
     val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
     val controller = MediaController.Builder(context, token).buildAsync()
+    // Headphones unplugged or a Bluetooth headset disconnected: pause rather than play on the speaker
+    val noisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) onEvent(PlayerEvent.Pause)
+        }
+    }
+    ContextCompat.registerReceiver(
+        context, noisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+        ContextCompat.RECEIVER_NOT_EXPORTED,
+    )
     return object : SystemMediaControls {
         override fun release() {
+            context.unregisterReceiver(noisyReceiver)
             scope.cancel()
             PlaybackBridgePlayer.detach(owner)
             MediaController.releaseFuture(controller)
