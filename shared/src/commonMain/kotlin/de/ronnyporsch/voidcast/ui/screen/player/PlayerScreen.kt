@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Add
@@ -58,6 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.ronnyporsch.voidcast.getPlatform
@@ -83,6 +85,7 @@ import de.ronnyporsch.voidcast.ui.components.LyricsIcons
 import de.ronnyporsch.voidcast.ui.components.ClickableArtistText
 import de.ronnyporsch.voidcast.ui.components.CoverArtImage
 import de.ronnyporsch.voidcast.ui.components.HoverLinkText
+import de.ronnyporsch.voidcast.ui.components.SongContextMenu
 import de.ronnyporsch.voidcast.ui.components.TooltipIconButton
 import de.ronnyporsch.voidcast.ui.theme.AccentColor
 import de.ronnyporsch.voidcast.ui.theme.SpotifyLightGray
@@ -287,6 +290,24 @@ fun PlayerScreen(
                 }
             }
             FavoriteButton(FavoriteKind.Song, song?.id, iconSize = 28.dp)
+            if (song != null) {
+                var menuOpen by remember { mutableStateOf(false) }
+                Box {
+                    TooltipIconButton(
+                        onClick = { menuOpen = true },
+                        icon = Icons.Default.MoreVert,
+                        contentDescription = "More",
+                        tint = SpotifyLightGray,
+                        iconSize = 28.dp,
+                    )
+                    SongContextMenu(
+                        expanded = menuOpen,
+                        onDismiss = { menuOpen = false },
+                        songs = listOf(song),
+                        offset = DpOffset.Zero,
+                    )
+                }
+            }
         }
 
         Spacer(Modifier.height(24.dp))
