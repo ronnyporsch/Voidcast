@@ -90,15 +90,6 @@ fun LibraryScreen(
             .background(MaterialTheme.colorScheme.background)
             .padding(if (isMobile) 0.dp else 16.dp),
     ) {
-        if (state.isOffline) {
-            Text(
-                text = "Can't reach the server. Showing what is stored on this device.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = SpotifyLightGray,
-                modifier = if (isMobile) Modifier.padding(16.dp) else Modifier.padding(bottom = 16.dp),
-            )
-        }
-
         if (state.isLoading) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = AccentColor)
