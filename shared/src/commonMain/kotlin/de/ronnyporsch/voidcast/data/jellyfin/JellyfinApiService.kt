@@ -359,6 +359,10 @@ class JellyfinApiService {
     suspend fun getYouTubeRadio(videoId: String, continuation: String? = null): YouTubeRadioDto =
         get("Voidcast/YouTube/Songs/$videoId/Radio", mapOf("continuation" to continuation))
 
+    /** When the video [videoId] got uploaded. Comes with [PluginInfoDto.videoDownloadAvailable]. */
+    suspend fun getYouTubeUploadDate(videoId: String): YouTubeUploadDateDto =
+        get("Voidcast/YouTube/Songs/$videoId/UploadDate", emptyMap())
+
     /** YouTube Music's lyrics of the song [videoId]; null if it has none. Needs [PluginInfoDto.lyricsAvailable]. */
     suspend fun getYouTubeLyrics(videoId: String): YouTubeLyricsDto? {
         val response = client.get("${baseUrl()}/Voidcast/YouTube/Songs/$videoId/Lyrics") { authorize() }
@@ -413,12 +417,14 @@ class JellyfinApiService {
     suspend fun getDownload(jobId: String): DownloadJobDto = get("Voidcast/Downloads/$jobId", emptyMap())
 
     /**
-     * Those of [videoIds] whose tracks are already in the library. Empty with plugins that can't tell; without
-     * codec and bitrate with plugins before 1.7.3.1.
+     * Those of [videoIds] whose tracks are already in the library, with [includeVideos] also those in a music video
+     * library (see [PluginInfoDto.videoDownloadAvailable]). Empty with plugins that can't tell; without codec and
+     * bitrate with plugins before 1.7.3.1.
      */
-    suspend fun getDownloadedYouTube(videoIds: List<String>): List<DownloadedTrackDto> {
+    suspend fun getDownloadedYouTube(videoIds: List<String>, includeVideos: Boolean = false): List<DownloadedTrackDto> {
         val response = client.post("${baseUrl()}/Voidcast/YouTube/Downloaded/Details") {
             authorize()
+            if (includeVideos) parameter("includeVideos", true)
             contentType(ContentType.Application.Json)
             setBody(videoIds)
         }

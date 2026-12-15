@@ -1,5 +1,7 @@
 package de.ronnyporsch.voidcast.ui.components
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -10,18 +12,25 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -39,6 +48,7 @@ import de.ronnyporsch.voidcast.data.youtube.YouTubeService
 import de.ronnyporsch.voidcast.domain.model.Album
 import de.ronnyporsch.voidcast.domain.model.Artist
 import de.ronnyporsch.voidcast.domain.model.Song
+import de.ronnyporsch.voidcast.domain.model.VideoLibrary
 import de.ronnyporsch.voidcast.ui.theme.AccentColor
 import de.ronnyporsch.voidcast.ui.theme.SearchPlaceholderGray
 import de.ronnyporsch.voidcast.ui.theme.SpotifyLightGray
@@ -51,9 +61,33 @@ val LocalYouTubeDownloads = staticCompositionLocalOf<YouTubeService?> { null }
 val LocalYouTubeAlbumArtistsEditable = compositionLocalOf { false }
 
 /**
+ * The status of downloading [song] as music video ([YouTubeDownloadRequest.asVideo]), null if it isn't being or
+ * wasn't downloaded as one.
+ */
+@Composable
+fun videoDownloadStatus(song: Song): DownloadStatus? {
+    val youTube = LocalYouTubeDownloads.current ?: return null
+    val statuses by youTube.videoDownloads.collectAsState()
+    return statuses[song.id]
+}
+
+/** Whether [song] can be downloaded as music video: it is a video, and the server can download those. */
+@Composable
+fun canDownloadAsVideo(song: Song): Boolean {
+    val youTube = LocalYouTubeDownloads.current ?: return false
+    val capabilities by youTube.capabilities.collectAsState(youTube.currentCapabilities)
+    return song.isVideo && capabilities.videoDownloads
+}
+
+/** Whether the song is in the library (or got added in this session). */
+val DownloadStatus?.isInLibrary: Boolean get() = this is DownloadStatus.Done || this == DownloadStatus.InLibrary
+
+/**
  * Downloads a YouTube Music song into the server's library and shows the progress. Asks for the tags and the part to
  * download first, prefilled with YouTube Music's, see [YouTubeDownloadDialog], and passes them to [onDownload].
- * [albumArtists] are the ones of the song's album, if known.
+ * [albumArtists] are the ones of the song's album, if known. Videos can also be downloaded as music videos (the
+ * dialog asks which), so for them [status] (as song) and their status as music video both count: in the library as
+ * one of them, the button shows that and still opens the dialog for the other.
  */
 @Composable
 fun YouTubeDownloadButton(
@@ -63,28 +97,47 @@ fun YouTubeDownloadButton(
     onDownload: (YouTubeDownloadRequest) -> Unit,
 ) {
     var showDialog by remember { mutableStateOf(false) }
-    when (status) {
-        DownloadStatus.InProgress -> Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = AccentColor, strokeWidth = 2.dp)
+    val asVideo = canDownloadAsVideo(song)
+    val videoStatus = if (asVideo) videoDownloadStatus(song) else null
+    val statuses = if (asVideo) listOf(status, videoStatus) else listOf(status)
+    // As wide as the button showing both icons, so that the buttons of songs and videos in a list line up
+    Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) {
+        when {
+            statuses.any { it == DownloadStatus.InProgress } -> Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = AccentColor, strokeWidth = 2.dp)
+            }
+            statuses.any { it is DownloadStatus.Failed } -> TooltipIconButton(
+                onClick = { showDialog = true },
+                icon = Icons.Default.ErrorOutline,
+                contentDescription = "Download failed, click to retry",
+                tint = MaterialTheme.colorScheme.error,
+            )
+            statuses.all { it.isInLibrary } -> TooltipIconButton(
+                onClick = {},
+                icon = if (asVideo) Icons.Default.OndemandVideo else Icons.Default.CheckCircle,
+                secondIcon = if (asVideo) Icons.Default.CheckCircle else null,
+                contentDescription = when {
+                    asVideo -> "In library as song and music video"
+                    status is DownloadStatus.Done -> "Added to library"
+                    else -> "Already in library"
+                },
+                tint = AccentColor,
+            )
+            // A video in the library as one of song and music video: still downloadable as the other
+            statuses.any { it.isInLibrary } -> TooltipIconButton(
+                onClick = { showDialog = true },
+                icon = if (status.isInLibrary) Icons.Default.CheckCircle else Icons.Default.OndemandVideo,
+                contentDescription = if (status.isInLibrary) "In library as song, click to download it as music video too"
+                else "In library as music video, click to download it as song too",
+                tint = AccentColor,
+            )
+            else -> TooltipIconButton(
+                onClick = { showDialog = true },
+                icon = Icons.Default.Download,
+                contentDescription = "Download to library",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        is DownloadStatus.Done, DownloadStatus.InLibrary -> TooltipIconButton(
-            onClick = {},
-            icon = Icons.Default.CheckCircle,
-            contentDescription = if (status is DownloadStatus.Done) "Added to library" else "Already in library",
-            tint = AccentColor,
-        )
-        is DownloadStatus.Failed -> TooltipIconButton(
-            onClick = { showDialog = true },
-            icon = Icons.Default.ErrorOutline,
-            contentDescription = "Download failed, click to retry",
-            tint = MaterialTheme.colorScheme.error,
-        )
-        null -> TooltipIconButton(
-            onClick = { showDialog = true },
-            icon = Icons.Default.Download,
-            contentDescription = "Download to library",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 
     if (showDialog) {
@@ -105,6 +158,10 @@ fun YouTubeDownloadButton(
  * before it gets downloaded. [albumArtists] are the ones of its album, if known; the server looks them up otherwise.
  * [progress] tells e.g. which of several songs this is; [onKeepRest] offers to download the remaining ones of them
  * with YouTube Music's tags.
+ *
+ * Videos can be saved as song or as music video, if the server can (see YouTubeCapabilities.videoDownloads) and
+ * [allowVideo]; the dialog asks which. Music videos are downloaded whole, into the music video library the user picks
+ * if the server has several, tagged with a year instead of album artists.
  */
 @Composable
 fun YouTubeDownloadDialog(
@@ -116,7 +173,16 @@ fun YouTubeDownloadDialog(
     confirmLabel: String = "Download",
     progress: String? = null,
     onKeepRest: (() -> Unit)? = null,
+    allowVideo: Boolean = true,
 ) {
+    val youTube = LocalYouTubeDownloads.current
+    val offerVideo = allowVideo && canDownloadAsVideo(song)
+    val audioStatus = youTube?.downloads?.collectAsState()?.value?.get(song.id)
+    val videoStatus = videoDownloadStatus(song)
+    val videoLibraries = youTube?.currentCapabilities?.videoLibraries.orEmpty()
+    // A video is downloaded as music video, unless it is in the library as one already
+    var asVideo by remember(song, offerVideo) { mutableStateOf(offerVideo && !videoStatus.isInLibrary) }
+    var videoLibraryId by remember(song) { mutableStateOf(youTube?.lastVideoLibrary?.id) }
     var songTitle by remember(song) { mutableStateOf(song.title) }
     var artist by remember(song) { mutableStateOf(song.artist) }
     // One per line, as names may contain commas ("Tyler, The Creator")
@@ -125,6 +191,14 @@ fun YouTubeDownloadDialog(
     val albumArtistsEditable = LocalYouTubeAlbumArtistsEditable.current
     var albumArtistsText by remember(song, albumArtists) { mutableStateOf(albumArtists.joinToString("\n")) }
     var genre by remember(song) { mutableStateOf(song.genre.orEmpty()) }
+    // The upload year, once looked up (unless the user typed one already)
+    var year by remember(song) { mutableStateOf("") }
+    if (offerVideo && youTube != null) {
+        LaunchedEffect(song) {
+            val uploaded = youTube.uploadYear(song) ?: song.year
+            if (year.isBlank() && uploaded != null) year = uploaded.toString()
+        }
+    }
     var start by remember(song) { mutableStateOf(formatCutTime(0)) }
     var end by remember(song) { mutableStateOf(if (song.duration > 0) formatCutTime(song.duration) else "") }
     val startSeconds = parseCutTime(start)
@@ -133,29 +207,42 @@ fun YouTubeDownloadDialog(
     val startValid = startSeconds != null && (song.duration <= 0 || startSeconds < song.duration)
     val endValid = end.isBlank() || (endSeconds != null && endSeconds > (startSeconds ?: 0) &&
         (song.duration <= 0 || endSeconds <= song.duration))
-    val valid = songTitle.isNotBlank() && startValid && endValid
+    val yearNumber = year.trim().toIntOrNull()
+    val yearValid = year.isBlank() || (yearNumber != null && yearNumber in 1..9999)
+    val valid = songTitle.isNotBlank() && if (asVideo) yearValid else startValid && endValid
     val download = {
         if (valid) {
             val names = parseNames(artists)
             val albumName = album.trim()
+            val edited = song.copy(
+                title = songTitle.trim(),
+                // Music videos have no credit, only their artists
+                artist = if (asVideo) names.joinToString(", ") else artist.trim(),
+                // Keep the artist pages of unchanged artists
+                artists = names.map { name -> song.artists.firstOrNull { it.name == name } ?: Artist(id = "", name = name) },
+                album = albumName,
+                // Without an album the server must not tag it with the one from YouTube Music
+                albumId = if (albumName.isEmpty()) "" else song.albumId,
+                genre = genre.trim().ifEmpty { null },
+            )
             onDownload(
-                YouTubeDownloadRequest(
-                    song = song.copy(
-                        title = songTitle.trim(),
-                        artist = artist.trim(),
-                        // Keep the artist pages of unchanged artists
-                        artists = names.map { name -> song.artists.firstOrNull { it.name == name } ?: Artist(id = "", name = name) },
-                        album = albumName,
-                        // Without an album the server must not tag it with the one from YouTube Music
-                        albumId = if (albumName.isEmpty()) "" else song.albumId,
-                        genre = genre.trim().ifEmpty { null },
-                    ),
-                    startTime = startSeconds?.takeIf { it > 0 },
-                    endTime = endSeconds?.takeIf { song.duration <= 0 || it < song.duration },
-                    // Unchanged or empty: the server tags the album's (or, without an album, none)
-                    albumArtists = parseNames(albumArtistsText)
-                        .takeIf { albumArtistsEditable && albumName.isNotEmpty() && it.isNotEmpty() && it != albumArtists },
-                )
+                if (asVideo) {
+                    YouTubeDownloadRequest(
+                        song = edited,
+                        asVideo = true,
+                        videoLibraryId = videoLibraryId ?: videoLibraries.firstOrNull()?.id,
+                        year = yearNumber.takeIf { year.isNotBlank() },
+                    )
+                } else {
+                    YouTubeDownloadRequest(
+                        song = edited,
+                        startTime = startSeconds?.takeIf { it > 0 },
+                        endTime = endSeconds?.takeIf { song.duration <= 0 || it < song.duration },
+                        // Unchanged or empty: the server tags the album's (or, without an album, none)
+                        albumArtists = parseNames(albumArtistsText)
+                            .takeIf { albumArtistsEditable && albumName.isNotEmpty() && it.isNotEmpty() && it != albumArtists },
+                    )
+                }
             )
         }
     }
@@ -174,6 +261,18 @@ fun YouTubeDownloadDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.verticalScroll(rememberScrollState()),
             ) {
+                if (offerVideo) {
+                    SaveAsSelector(asVideo = asVideo, onChange = { asVideo = it })
+                    val inLibrary = if (asVideo) videoStatus.isInLibrary else audioStatus.isInLibrary
+                    val notes = listOfNotNull(
+                        if (inLibrary) (if (asVideo) "Already in the library as music video" else "Already in the library as song") else null,
+                        // The whole video, in the resolution set in the settings
+                        if (asVideo) "In up to ${youTube?.musicVideoMaxHeight}p, see Settings" else null,
+                    )
+                    notes.forEach { note ->
+                        Text(note, style = MaterialTheme.typography.bodySmall, color = SpotifyLightGray)
+                    }
+                }
                 TagField(
                     value = songTitle,
                     onValueChange = { songTitle = it },
@@ -182,14 +281,17 @@ fun YouTubeDownloadDialog(
                     isError = songTitle.isBlank(),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                TagField(
-                    value = artist,
-                    onValueChange = { artist = it },
-                    label = "Artist",
-                    supportingText = { Text("The credit as displayed, e.g. \"Daft Punk feat. Pharrell Williams\"") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                // Music videos only have their artists (Jellyfin shows each of them)
+                if (!asVideo) {
+                    TagField(
+                        value = artist,
+                        onValueChange = { artist = it },
+                        label = "Artist",
+                        supportingText = { Text("The credit as displayed, e.g. \"Daft Punk feat. Pharrell Williams\"") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 TagField(
                     value = artists,
                     onValueChange = { artists = it },
@@ -202,14 +304,26 @@ fun YouTubeDownloadDialog(
                     value = album,
                     onValueChange = { album = it },
                     label = "Album",
+                    supportingText = if (asVideo) ({ Text("Optional, the album the song is on") }) else null,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (albumArtistsEditable) {
+                if (albumArtistsEditable && !asVideo) {
                     AlbumArtistsField(
                         value = albumArtistsText,
                         onValueChange = { albumArtistsText = it },
                         enabled = album.isNotBlank(),
+                    )
+                }
+                if (asVideo) {
+                    TagField(
+                        value = year,
+                        onValueChange = { year = it },
+                        label = "Year",
+                        supportingText = { Text("When the video got uploaded, if not changed") },
+                        singleLine = true,
+                        isError = !yearValid,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 TagField(
@@ -219,31 +333,41 @@ fun YouTubeDownloadDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TagField(
-                        value = start,
-                        onValueChange = { start = it },
-                        label = "Start",
-                        supportingText = { Text("Cuts off an intro") },
-                        singleLine = true,
-                        isError = !startValid,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TagField(
-                        value = end,
-                        onValueChange = { end = it },
-                        label = "End",
-                        supportingText = { Text("Cuts off an outro") },
-                        singleLine = true,
-                        isError = !endValid,
-                        modifier = Modifier.weight(1f),
-                    )
+                if (asVideo) {
+                    if (videoLibraries.size > 1) {
+                        VideoLibraryField(
+                            libraries = videoLibraries,
+                            selectedId = videoLibraryId,
+                            onSelect = { videoLibraryId = it },
+                        )
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TagField(
+                            value = start,
+                            onValueChange = { start = it },
+                            label = "Start",
+                            supportingText = { Text("Cuts off an intro") },
+                            singleLine = true,
+                            isError = !startValid,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TagField(
+                            value = end,
+                            onValueChange = { end = it },
+                            label = "End",
+                            supportingText = { Text("Cuts off an outro") },
+                            singleLine = true,
+                            isError = !endValid,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         },
         confirmButton = {
             OutlinedButton(onClick = download, enabled = valid, shape = RoundedCornerShape(0.dp)) {
-                Text(confirmLabel, color = if (valid) AccentColor else Color.Unspecified)
+                Text(if (asVideo) "Download video" else confirmLabel, color = if (valid) AccentColor else Color.Unspecified)
             }
         },
         dismissButton = {
@@ -255,6 +379,58 @@ fun YouTubeDownloadDialog(
             }
         },
     )
+}
+
+/** Asks whether to save a video as song (its audio, into the music library) or as music video. */
+@Composable
+private fun SaveAsSelector(asVideo: Boolean, onChange: (Boolean) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Save as", style = MaterialTheme.typography.labelLarge, color = SearchPlaceholderGray)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf(false to "Song", true to "Music video").forEach { (video, label) ->
+                val selected = video == asVideo
+                OutlinedButton(
+                    onClick = { onChange(video) },
+                    shape = RoundedCornerShape(0.dp),
+                    border = BorderStroke(1.dp, if (selected) AccentColor else MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(label, color = if (selected) AccentColor else SpotifyLightGray)
+                }
+            }
+        }
+    }
+}
+
+/** Picks the music video library of [libraries] to download into. */
+@Composable
+private fun VideoLibraryField(libraries: List<VideoLibrary>, selectedId: String?, onSelect: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val selected = libraries.firstOrNull { it.id == selectedId } ?: libraries.first()
+    Box {
+        TagField(
+            value = selected.name,
+            onValueChange = {},
+            label = "Library",
+            readOnly = true,
+            singleLine = true,
+            trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        // The text field would take the clicks
+        Box(Modifier.matchParentSize().clickable { expanded = true })
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            libraries.forEach { library ->
+                DropdownMenuItem(
+                    text = { Text(library.name, color = if (library == selected) AccentColor else Color.Unspecified) },
+                    onClick = {
+                        onSelect(library.id)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
 }
 
 /**
@@ -343,6 +519,8 @@ fun PendingYouTubeAdditionDialog(editor: PlaylistEditor) {
         },
         onKeepRest = if (isLast) null else ({ editor.finishYouTube(pending, requests.toList()) }),
         onDismiss = { editor.finishYouTube(pending, null) },
+        // Playlists get songs
+        allowVideo = false,
     )
 }
 
@@ -361,11 +539,15 @@ private fun TagField(
     minLines: Int = 1,
     isError: Boolean = false,
     enabled: Boolean = true,
+    readOnly: Boolean = false,
+    trailingIcon: @Composable (() -> Unit)? = null,
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         enabled = enabled,
+        readOnly = readOnly,
+        trailingIcon = trailingIcon,
         label = { Text(label, color = SearchPlaceholderGray) },
         supportingText = supportingText,
         singleLine = singleLine,
@@ -386,18 +568,23 @@ private fun parseCutTime(text: String): Int? {
     return parts.fold(0) { total, part -> total * 60 + (part.toIntOrNull() ?: return null) }
 }
 
-/** Where a finished download went or why it failed; shown below the song's row. */
+/**
+ * Where a finished download went or why it failed; shown below the song's row. [videoStatus] is that of its download
+ * as music video, if any.
+ */
 @Composable
-fun YouTubeDownloadMessage(status: DownloadStatus?) {
-    val message = when (status) {
-        is DownloadStatus.Done -> status.message
-        is DownloadStatus.Failed -> status.message
-        else -> return
+fun YouTubeDownloadMessage(status: DownloadStatus?, videoStatus: DownloadStatus? = null) {
+    for (shown in listOf(status, videoStatus)) {
+        val message = when (shown) {
+            is DownloadStatus.Done -> shown.message
+            is DownloadStatus.Failed -> shown.message
+            else -> continue
+        }
+        Text(
+            message,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (shown is DownloadStatus.Failed) MaterialTheme.colorScheme.error else SpotifyLightGray,
+            modifier = Modifier.padding(start = 68.dp, end = 16.dp, bottom = 8.dp),
+        )
     }
-    Text(
-        message,
-        style = MaterialTheme.typography.bodySmall,
-        color = if (status is DownloadStatus.Failed) MaterialTheme.colorScheme.error else SpotifyLightGray,
-        modifier = Modifier.padding(start = 68.dp, end = 16.dp, bottom = 8.dp),
-    )
 }

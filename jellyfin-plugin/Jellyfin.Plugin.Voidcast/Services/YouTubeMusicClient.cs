@@ -68,6 +68,9 @@ public partial class YouTubeMusicClient
 
     public static string WatchUrl(string videoId) => BaseUrl + "/watch?v=" + videoId;
 
+    /// <summary>The video on YouTube itself rather than YouTube Music, for music videos.</summary>
+    public static string YouTubeWatchUrl(string videoId) => "https://www.youtube.com/watch?v=" + videoId;
+
     /// <summary>YouTube thumbnail URLs encode their size (e.g. <c>=w60-h60-l90-rj</c>); request a specific one instead.</summary>
     public static string ResizeThumbnail(string url, int size) =>
         ThumbnailSizeRegex().Replace(url, $"=w{size}-h{size}");
@@ -353,6 +356,12 @@ public partial class YouTubeMusicClient
             return null;
         }
 
+        return await GetUploadDateAsync(videoId, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The day (yyyy-MM-dd) the video got uploaded, or null if unknown.</summary>
+    public async Task<string?> GetUploadDateAsync(string videoId, CancellationToken cancellationToken)
+    {
         var root = await PostAsync("player", new JsonObject { ["videoId"] = videoId }, cancellationToken).ConfigureAwait(false);
         var uploaded = String(Path(root, "microformat", "microformatDataRenderer"), "uploadDate");
         return uploaded is { Length: >= 10 } ? uploaded[..10] : null;

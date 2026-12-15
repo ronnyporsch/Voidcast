@@ -3,6 +3,7 @@ package de.ronnyporsch.voidcast.platform
 import android.content.Context
 import android.content.SharedPreferences
 import de.ronnyporsch.voidcast.domain.model.AppSettings
+import de.ronnyporsch.voidcast.domain.model.DEFAULT_MUSIC_VIDEO_MAX_HEIGHT
 import de.ronnyporsch.voidcast.domain.model.PlaybackSettings
 import de.ronnyporsch.voidcast.domain.model.RepeatMode
 import de.ronnyporsch.voidcast.domain.model.ServerType
@@ -42,6 +43,8 @@ actual fun saveSettings(settings: AppSettings) {
         .putString("libraryView", settings.libraryView.encode())
         .putBoolean("offlineMode", settings.offlineMode)
         .putBoolean("downloadOnlyOnWifi", settings.downloadOnlyOnWifi)
+        .putString("musicVideoLibraryId", settings.musicVideoLibraryId)
+        .putInt("musicVideoMaxHeight", settings.musicVideoMaxHeight)
         .apply()
 }
 
@@ -70,5 +73,7 @@ actual fun loadSettings(): AppSettings? {
         libraryView = decodeLibraryView(p.getString("libraryView", null)),
         offlineMode = p.getBoolean("offlineMode", false),
         downloadOnlyOnWifi = p.getBoolean("downloadOnlyOnWifi", false),
+        musicVideoLibraryId = p.getString("musicVideoLibraryId", "") ?: "",
+        musicVideoMaxHeight = p.getInt("musicVideoMaxHeight", DEFAULT_MUSIC_VIDEO_MAX_HEIGHT),
     )
 }

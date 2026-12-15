@@ -98,7 +98,7 @@ fun App() {
     val settingsHolder = session.settingsHolder
     val connection = session.connection
     val repository = connection.repository
-    val youTube = remember { YouTubeService(connection) }
+    val youTube = remember { YouTubeService(connection, settingsHolder) }
     val youTubeCapabilities by youTube.capabilities.collectAsState(youTube.currentCapabilities)
     // With saved login info, start directly on the library while auto-login is still connecting in the background
     val loggedIn = remember { session.autoLoginStatus.value.let { it != AutoLoginStatus.None && it !is AutoLoginStatus.Rejected } }

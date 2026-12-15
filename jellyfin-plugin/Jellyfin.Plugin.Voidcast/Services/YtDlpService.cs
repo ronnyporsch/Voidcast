@@ -229,7 +229,7 @@ public partial class YtDlpService
     /// or converted when <paramref name="audioFormat"/> is given. Only the part from <paramref name="startTime"/> to
     /// <paramref name="endTime"/> (in seconds) gets downloaded if either is given. Returns the file.
     /// </summary>
-    public async Task<string> DownloadAudioAsync(
+    public async Task<DownloadedMedia> DownloadAudioAsync(
         string videoId,
         string directory,
         string? audioFormat,
@@ -263,11 +263,108 @@ public partial class YtDlpService
             }
         }
 
-        args.AddRange(["-o", Path.Combine(directory, "audio.%(ext)s"), YouTubeMusicClient.WatchUrl(videoId)]);
-        await RunAsync(args, cancellationToken).ConfigureAwait(false);
-        return Directory.EnumerateFiles(directory, "audio.*").SingleOrDefault()
+        args.AddRange(["--print", LanguagePrint, "-o", Path.Combine(directory, "audio.%(ext)s"), YouTubeMusicClient.WatchUrl(videoId)]);
+        var output = await RunAsync(args, cancellationToken).ConfigureAwait(false);
+        var file = Directory.EnumerateFiles(directory, "audio.*").SingleOrDefault()
             ?? throw new IOException($"yt-dlp did not produce an audio file (live streams and songs longer than {MaxAudioHours} hours aren't supported)");
+        return new DownloadedMedia(file, LanguageIn(output));
     }
+
+    /// <summary>
+    /// Downloads the whole video <paramref name="videoId"/> with picture and sound into <paramref name="directory"/> as
+    /// <c>video.mp4</c>, without re-encoding: in the highest resolution up to <paramref name="maxHeight"/>, HDR where
+    /// available, VP9 (YouTube encodes AV1 with fewer bits), Opus audio without dynamic range compression, a plain
+    /// download rather than HLS (the same encoding, its listed bitrate is only a peak). Returns the file.
+    /// </summary>
+    public async Task<DownloadedMedia> DownloadVideoAsync(string videoId, string directory, int maxHeight, CancellationToken cancellationToken)
+    {
+        RequireValidId(videoId);
+        maxHeight = Math.Clamp(maxHeight, 144, 4320);
+        var output = await RunAsync(
+            [
+                "--no-playlist", "--quiet", "--no-warnings", .. Limits(MaxVideoHours, "4G"), "--print", LanguagePrint,
+                "--print", VideoDetailsPrint, "--print", VideoSizePrint,
+                "-f", "bv*+ba[format_id!*=drc]/bv*+ba/b",
+                "-S", $"res:{maxHeight.ToString(CultureInfo.InvariantCulture)},hdr,vcodec:vp9,acodec:opus,proto,br",
+                // Formats with picture and sound in one may come in another container
+                "--merge-output-format", "mp4", "--remux-video", "mp4",
+                "-o", Path.Combine(directory, "video.%(ext)s"),
+                YouTubeMusicClient.WatchUrl(videoId),
+            ],
+            cancellationToken).ConfigureAwait(false);
+        var file = Directory.EnumerateFiles(directory, "video.mp4").SingleOrDefault()
+            ?? throw new IOException(VideoNotDownloadedReason(output));
+        return new DownloadedMedia(file, LanguageIn(output));
+    }
+
+    /// <summary>The biggest videos <see cref="DownloadVideoAsync"/> downloads, in bytes (yt-dlp's <c>4G</c>).</summary>
+    private const long MaxVideoBytes = 4L << 30;
+
+    /// <summary>
+    /// Has yt-dlp print whether the video is live and its length in seconds before it filters out what's too long
+    /// (see <see cref="Limits"/>), as <c>video-details:&lt;is_live&gt;|&lt;duration&gt;</c>.
+    /// </summary>
+    private const string VideoDetailsPrint = "pre_process:video-details:%(is_live)s|%(duration)s";
+
+    /// <summary>
+    /// Has yt-dlp print the expected size in bytes of the picked formats (<c>NA</c> if unknown) before it skips what's
+    /// too big, as <c>video-size:&lt;bytes&gt;</c>.
+    /// </summary>
+    private const string VideoSizePrint = "before_dl:video-size:%(filesize,filesize_approx)s";
+
+    /// <summary>
+    /// Returns why yt-dlp, which printed <paramref name="output"/> (see <see cref="VideoDetailsPrint"/> and
+    /// <see cref="VideoSizePrint"/>), downloaded no video: yt-dlp skips what's live, too long or too big without an error.
+    /// </summary>
+    public static string VideoNotDownloadedReason(string output)
+    {
+        var lines = output.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        string? Value(string prefix) => lines.LastOrDefault(line => line.StartsWith(prefix, StringComparison.Ordinal))?[prefix.Length..];
+
+        var details = Value("video-details:")?.Split('|');
+        if (details?[0] == "True")
+        {
+            return "Live streams can't be downloaded";
+        }
+
+        if (details is [_, var durationText]
+            && double.TryParse(durationText, NumberStyles.Float, CultureInfo.InvariantCulture, out var duration)
+            && duration >= MaxVideoHours * 3600)
+        {
+            return $"The video is {FormatDuration(duration)} long, videos can be at most {MaxVideoHours} hours";
+        }
+
+        var sizeText = Value("video-size:");
+        if (long.TryParse(sizeText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var size))
+        {
+            return size > MaxVideoBytes
+                ? $"The video would be {FormatSize(size)}, videos can be at most {FormatSize(MaxVideoBytes)}: choose a lower resolution in Settings"
+                : "yt-dlp did not download the video";
+        }
+
+        return sizeText != null
+            // Formats of unknown size are only checked while downloading
+            ? $"The download stopped, the video is probably bigger than {FormatSize(MaxVideoBytes)}: choose a lower resolution in Settings"
+            : "yt-dlp did not download the video";
+    }
+
+    private static string FormatDuration(double seconds) =>
+        TimeSpan.FromSeconds(Math.Round(seconds)).ToString(@"h\:mm\:ss", CultureInfo.InvariantCulture);
+
+    private static string FormatSize(long bytes) => bytes >= 1L << 30
+        ? (bytes / (double)(1L << 30)).ToString("0.#", CultureInfo.InvariantCulture) + " GB"
+        : (bytes / (double)(1L << 20)).ToString("0", CultureInfo.InvariantCulture) + " MB";
+
+    /// <summary>
+    /// Has yt-dlp print the language YouTube has for the video once it's downloaded (<c>NA</c> if none), as
+    /// <c>language:&lt;code&gt;</c>.
+    /// </summary>
+    private const string LanguagePrint = "after_move:language:%(language)s";
+
+    private static string? LanguageIn(string output) => output
+        .Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+        .LastOrDefault(line => line.StartsWith("language:", StringComparison.Ordinal))?["language:".Length..] is { Length: > 0 } language
+        && language != "NA" ? language : null;
 
     /// <summary>
     /// Returns a cached audio file of <paramref name="videoId"/> for playback (in its original codec, or as MP3 for
@@ -280,7 +377,7 @@ public partial class YtDlpService
             videoId + (mp3 ? ".mp3" : string.Empty),
             "audio",
             userId,
-            dir => DownloadAudioAsync(videoId, dir, mp3 ? "mp3" : null, cancellationToken),
+            async dir => (await DownloadAudioAsync(videoId, dir, mp3 ? "mp3" : null, cancellationToken).ConfigureAwait(false)).Path,
             cancellationToken);
     }
 
@@ -910,3 +1007,6 @@ public partial class YtDlpService
         public int Users { get; set; }
     }
 }
+
+/// <summary>A downloaded file, and the language YouTube has for the video (e.g. <c>de</c>), if any.</summary>
+public sealed record DownloadedMedia(string Path, string? Language);

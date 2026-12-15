@@ -26,8 +26,8 @@ public class DownloadedTracks
     private readonly ILibraryManager _libraryManager;
     /// <summary>Where earlier plugin versions kept the video ids of the download folder's files.</summary>
     private readonly string _legacyIndexPath;
-    /// <summary>Paths of finished downloads by video id, until they are in the library.</summary>
-    private readonly ConcurrentDictionary<string, string> _pending = new();
+    /// <summary>Paths of finished downloads by video id and whether they are music videos, until they are in the library.</summary>
+    private readonly ConcurrentDictionary<(string VideoId, bool IsVideo), string> _pending = new();
     private int _migrationStarted;
 
     public DownloadedTracks(ILogger<DownloadedTracks> logger, ILibraryManager libraryManager, IApplicationPaths applicationPaths)
@@ -37,23 +37,35 @@ public class DownloadedTracks
         _legacyIndexPath = Path.Combine(applicationPaths.DataPath, "voidcast", "download-index.json");
     }
 
-    /// <summary>Returns those of <paramref name="videoIds"/> whose tracks are in the library or were just downloaded.</summary>
-    public IReadOnlyList<DownloadedTrack> FindDownloaded(IEnumerable<string> videoIds)
+    /// <summary>
+    /// Returns those of <paramref name="videoIds"/> whose tracks are in the library or were just downloaded; with
+    /// <paramref name="includeVideos"/> also those downloaded as music videos (a video id may then be in the result
+    /// twice, as track and as music video).
+    /// </summary>
+    public IReadOnlyList<DownloadedTrack> FindDownloaded(IEnumerable<string> videoIds, bool includeVideos = false)
     {
         var ids = videoIds.Distinct().ToArray();
-        var inLibrary = FindItems(ids)
+        var result = FindDownloaded(ids, false);
+        return includeVideos ? [.. result, .. FindDownloaded(ids, true)] : result;
+    }
+
+    private List<DownloadedTrack> FindDownloaded(string[] ids, bool videos)
+    {
+        var inLibrary = FindItems(ids, videos)
             .Select(item => (VideoId: item.GetProviderId(YouTubeMusicId.Key)!, Item: item))
             .DistinctBy(entry => entry.VideoId)
             .ToDictionary(entry => entry.VideoId, entry => entry.Item);
         return ids
-            .Select(id => inLibrary.TryGetValue(id, out var item) ? FromItem(id, item) : FromPending(id))
+            .Select(id => inLibrary.TryGetValue(id, out var item)
+                ? (videos ? new DownloadedTrack(id, null, null, true) : FromItem(id, item))
+                : FromPending(id, videos))
             .OfType<DownloadedTrack>()
             .ToList();
     }
 
-    /// <summary>Returns the path of the downloaded file of <paramref name="videoId"/>, or null if it isn't downloaded.</summary>
+    /// <summary>Returns the path of the downloaded track of <paramref name="videoId"/>, or null if it isn't downloaded.</summary>
     public string? FindPath(string videoId) =>
-        FindItems([videoId]).Select(item => item.Path).FirstOrDefault(File.Exists) ?? PendingPath(videoId);
+        FindItems([videoId], false).Select(item => item.Path).FirstOrDefault(File.Exists) ?? PendingPath(videoId, false);
 
     /// <summary>Whether the file at <paramref name="path"/> is a download of <paramref name="videoId"/>, going by its tags.</summary>
     public bool IsDownloadOf(string path, string videoId)
@@ -70,9 +82,9 @@ public class DownloadedTracks
     }
 
     /// <summary>Records a finished download, until the library scan picks it up.</summary>
-    public void Add(string videoId, string path) => _pending[videoId] = path;
+    public void Add(string videoId, string path, bool isVideo = false) => _pending[(videoId, isVideo)] = path;
 
-    private IReadOnlyList<BaseItem> FindItems(string[] videoIds)
+    private IReadOnlyList<BaseItem> FindItems(string[] videoIds, bool videos)
     {
         MigrateLegacyIndex();
         if (videoIds.Length == 0)
@@ -82,7 +94,7 @@ public class DownloadedTracks
 
         var items = _libraryManager.GetItemList(new InternalItemsQuery
         {
-            IncludeItemTypes = [BaseItemKind.Audio],
+            IncludeItemTypes = [videos ? BaseItemKind.MusicVideo : BaseItemKind.Audio],
             Recursive = true,
             HasAnyProviderIds = new Dictionary<string, string[]> { [YouTubeMusicId.Key] = videoIds },
         });
@@ -90,7 +102,7 @@ public class DownloadedTracks
         {
             if (item.GetProviderId(YouTubeMusicId.Key) is { } id)
             {
-                _pending.TryRemove(id, out _);
+                _pending.TryRemove((id, videos), out _);
             }
         }
 
@@ -118,9 +130,9 @@ public class DownloadedTracks
         var other => other.ToUpperInvariant(),
     };
 
-    private string? PendingPath(string videoId)
+    private string? PendingPath(string videoId, bool isVideo)
     {
-        if (!_pending.TryGetValue(videoId, out var path))
+        if (!_pending.TryGetValue((videoId, isVideo), out var path))
         {
             return null;
         }
@@ -130,16 +142,21 @@ public class DownloadedTracks
             return path;
         }
 
-        _pending.TryRemove(videoId, out _);
+        _pending.TryRemove((videoId, isVideo), out _);
         return null;
     }
 
-    private DownloadedTrack? FromPending(string videoId)
+    private DownloadedTrack? FromPending(string videoId, bool isVideo)
     {
-        var path = PendingPath(videoId);
+        var path = PendingPath(videoId, isVideo);
         if (path == null)
         {
             return null;
+        }
+
+        if (isVideo)
+        {
+            return new DownloadedTrack(videoId, null, null, true);
         }
 
         try
@@ -222,5 +239,8 @@ public class DownloadedTracks
     private sealed record LegacyEntry(string? VideoId);
 }
 
-/// <summary>A downloaded YouTube Music track; codec display name and bitrate in kbps as in <see cref="AudioStreamInfo"/>.</summary>
-public record DownloadedTrack(string VideoId, string? Codec, int? BitRate);
+/// <summary>
+/// A downloaded YouTube Music track; codec display name and bitrate in kbps of the audio as in
+/// <see cref="AudioStreamInfo"/>, only for tracks. <paramref name="IsVideo"/> tells it is a music video.
+/// </summary>
+public record DownloadedTrack(string VideoId, string? Codec, int? BitRate, bool IsVideo = false);

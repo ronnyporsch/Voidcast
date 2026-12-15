@@ -33,6 +33,8 @@ const val DEFAULT_VIDEO_QUALITY = 1080
 /** Offered while the heights a video is available in aren't known yet. */
 val STANDARD_VIDEO_QUALITIES = listOf(2160, 1440, 1080, 720, 480, 360, 240, 144)
 
+const val DEFAULT_MUSIC_VIDEO_MAX_HEIGHT = 1080
+
 enum class ServerType(val displayName: String) {
     Jellyfin("Jellyfin"),
     Subsonic("Navidrome / Subsonic"),
@@ -60,6 +62,10 @@ data class AppSettings(
     val offlineMode: Boolean = false,
     /** Download songs for offline playback only while on wifi, not over mobile data. */
     val downloadOnlyOnWifi: Boolean = false,
+    /** The music video library of the Jellyfin server music videos were last downloaded into; empty for none yet. */
+    val musicVideoLibraryId: String = "",
+    /** The highest resolution (height in pixels) music videos get downloaded in, see [STANDARD_VIDEO_QUALITIES]. */
+    val musicVideoMaxHeight: Int = DEFAULT_MUSIC_VIDEO_MAX_HEIGHT,
 ) {
     val hasSavedConnection: Boolean
         get() = serverUrl.isNotBlank() && username.isNotBlank() && hasSavedToken

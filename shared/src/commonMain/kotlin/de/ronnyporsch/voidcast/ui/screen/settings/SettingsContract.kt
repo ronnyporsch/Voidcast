@@ -1,5 +1,6 @@
 package de.ronnyporsch.voidcast.ui.screen.settings
 
+import de.ronnyporsch.voidcast.domain.model.DEFAULT_MUSIC_VIDEO_MAX_HEIGHT
 import de.ronnyporsch.voidcast.domain.model.ServerType
 
 data class SettingsState(
@@ -14,6 +15,10 @@ data class SettingsState(
     val volumeBoostDb: Int = 0,
     val offlineMode: Boolean = false,
     val downloadOnlyOnWifi: Boolean = false,
+    /** The highest resolution music videos get downloaded in, see [de.ronnyporsch.voidcast.domain.model.AppSettings.musicVideoMaxHeight]. */
+    val musicVideoMaxHeight: Int = DEFAULT_MUSIC_VIDEO_MAX_HEIGHT,
+    /** Whether this user can download videos as music videos into the server's library. */
+    val canDownloadVideos: Boolean = false,
     val newReleasesMinSongs: Int = 0,
     val newReleasesFavoritesOnly: Boolean = false,
     /** Whether this user may change the two settings above, which are stored by the plugin for the whole server. */
@@ -44,6 +49,7 @@ sealed class SettingsEvent {
     data class VolumeBoostChanged(val boostDb: Int) : SettingsEvent()
     data class OfflineModeToggled(val enabled: Boolean) : SettingsEvent()
     data class DownloadOnlyOnWifiToggled(val enabled: Boolean) : SettingsEvent()
+    data class MusicVideoMaxHeightChanged(val height: Int) : SettingsEvent()
     data class NewReleasesMinSongsChanged(val minSongs: Int) : SettingsEvent()
     data class NewReleasesFavoritesOnlyToggled(val enabled: Boolean) : SettingsEvent()
     data object Reconnect : SettingsEvent()

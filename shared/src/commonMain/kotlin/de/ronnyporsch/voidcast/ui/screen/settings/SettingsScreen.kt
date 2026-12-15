@@ -17,6 +17,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.ronnyporsch.voidcast.AppVersion
+import de.ronnyporsch.voidcast.domain.model.STANDARD_VIDEO_QUALITIES
 import de.ronnyporsch.voidcast.getPlatform
 import de.ronnyporsch.voidcast.platform.rememberDownloadNotifications
 import de.ronnyporsch.voidcast.ui.components.PluginMissingWarning
@@ -334,6 +335,19 @@ fun SettingsScreen(
 
                     Text(info, style = MaterialTheme.typography.bodyMedium, color = SpotifyLightGray)
 
+                    if (state.canDownloadVideos) {
+                        Spacer(Modifier.height(12.dp))
+
+                        SettingsChoice(
+                            title = "Music video downloads",
+                            subtitle = "Maximum resolution for video downloads",
+                            value = state.musicVideoMaxHeight,
+                            options = STANDARD_VIDEO_QUALITIES,
+                            label = ::resolutionLabel,
+                            onSelect = { viewModel.onEvent(SettingsEvent.MusicVideoMaxHeightChanged(it)) },
+                        )
+                    }
+
                     if (state.canConfigureNewReleases) {
                         Spacer(Modifier.height(12.dp))
 
@@ -434,6 +448,48 @@ private fun SettingsSwitch(
         )
     }
 }
+
+/** A setting with one of [options], picked from a menu. */
+@Composable
+private fun <T> SettingsChoice(
+    title: String,
+    subtitle: String,
+    value: T,
+    options: List<T>,
+    label: (T) -> String,
+    onSelect: (T) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = SpotifyLightGray)
+        }
+        Box {
+            OutlinedButton(onClick = { expanded = true }, shape = RoundedCornerShape(0.dp)) {
+                Text(label(value), color = AccentColor)
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                options.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(label(option), color = if (option == value) AccentColor else MaterialTheme.colorScheme.onSurface) },
+                        onClick = {
+                            expanded = false
+                            onSelect(option)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun resolutionLabel(height: Int) = if (height >= 2160) "${height}p (4K)" else "${height}p"
 
 @Composable
 private fun settingsTextFieldColors() = OutlinedTextFieldDefaults.colors(

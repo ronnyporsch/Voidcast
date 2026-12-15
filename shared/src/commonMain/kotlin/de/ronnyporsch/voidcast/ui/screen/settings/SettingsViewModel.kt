@@ -33,6 +33,7 @@ class SettingsViewModel(
                 volumeBoostDb = current.playback.volumeBoostDb,
                 offlineMode = current.offlineMode,
                 downloadOnlyOnWifi = current.downloadOnlyOnWifi,
+                musicVideoMaxHeight = current.musicVideoMaxHeight,
             )
         }
         viewModelScope.launch {
@@ -45,6 +46,8 @@ class SettingsViewModel(
                         canConfigureNewReleases = plugin?.canConfigureNewReleases == true,
                         hasPlugin = plugin != null,
                         wrappedAvailable = plugin?.wrappedAvailable == true,
+                        canDownloadVideos = plugin != null && plugin.ytDlpAvailable && plugin.canDownload &&
+                            plugin.videoDownloadAvailable && plugin.musicVideoLibraries.isNotEmpty(),
                     )
                 }
             }
@@ -102,6 +105,10 @@ class SettingsViewModel(
             is SettingsEvent.DownloadOnlyOnWifiToggled -> {
                 setState { copy(downloadOnlyOnWifi = event.enabled) }
                 settingsHolder.update { copy(downloadOnlyOnWifi = event.enabled) }
+            }
+            is SettingsEvent.MusicVideoMaxHeightChanged -> {
+                setState { copy(musicVideoMaxHeight = event.height) }
+                settingsHolder.update { copy(musicVideoMaxHeight = event.height) }
             }
             is SettingsEvent.NewReleasesMinSongsChanged -> {
                 setState { copy(newReleasesMinSongs = event.minSongs) }

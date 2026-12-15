@@ -17,7 +17,11 @@ import de.ronnyporsch.voidcast.domain.model.Album
 import de.ronnyporsch.voidcast.domain.model.Artist
 import de.ronnyporsch.voidcast.domain.model.AudioStreamInfo
 import de.ronnyporsch.voidcast.domain.model.ArtistInfo
+import de.ronnyporsch.voidcast.domain.model.AppSettings
+import de.ronnyporsch.voidcast.domain.model.DEFAULT_MUSIC_VIDEO_MAX_HEIGHT
+import de.ronnyporsch.voidcast.domain.model.SettingsHolder
 import de.ronnyporsch.voidcast.domain.model.Song
+import de.ronnyporsch.voidcast.domain.model.VideoLibrary
 import de.ronnyporsch.voidcast.domain.model.YOUTUBE_SONG_ID_PREFIX
 import de.ronnyporsch.voidcast.domain.model.isYouTubeId
 import de.ronnyporsch.voidcast.domain.model.youTubeId
@@ -62,6 +66,10 @@ data class YouTubeCapabilities(
     val radio: Boolean = false,
     /** Whether downloads can be tagged with other album artists than YouTube Music's, see [YouTubeDownloadRequest.albumArtists]. */
     val albumArtists: Boolean = false,
+    /** Whether videos can be downloaded as music videos (into one of [videoLibraries]), see [YouTubeDownloadRequest.asVideo]. */
+    val videoDownloads: Boolean = false,
+    /** The server's music video libraries videos can be downloaded into. */
+    val videoLibraries: List<VideoLibrary> = emptyList(),
 )
 
 sealed class DownloadStatus {
@@ -86,12 +94,18 @@ data class AlbumDownloadProgress(val done: Int, val failed: Int, val total: Int,
  * genre. Only the part from [startTime] to [endTime] (in seconds) gets downloaded, e.g. without a video's intro; null
  * keeps the start or end. [albumArtists] replace the album artists YouTube Music tells, if the server can do that
  * (see [YouTubeCapabilities.albumArtists]); null keeps them.
+ *
+ * With [asVideo] the whole video gets downloaded instead, as music video into the music video library with
+ * [videoLibraryId] (null: the first), tagged with [year]; see [YouTubeCapabilities.videoDownloads].
  */
 data class YouTubeDownloadRequest(
     val song: Song,
     val startTime: Int? = null,
     val endTime: Int? = null,
     val albumArtists: List<String>? = null,
+    val asVideo: Boolean = false,
+    val videoLibraryId: String? = null,
+    val year: Int? = null,
 )
 
 /** A YouTube Music artist page; ids carry [YOUTUBE_SONG_ID_PREFIX]. */
@@ -124,7 +138,7 @@ data class NewReleases(val status: NewReleasesStatusDto, val scan: NewReleasesSc
  * YouTube Music support, provided by the Voidcast plugin of the connected Jellyfin server: it searches, streams
  * and downloads (into its library) on behalf of all platforms. Without the plugin, YouTube Music is unavailable.
  */
-class YouTubeService(private val connection: MusicServerConnection) {
+class YouTubeService(private val connection: MusicServerConnection, private val settingsHolder: SettingsHolder? = null) {
 
     val capabilities: Flow<YouTubeCapabilities> = connection.plugin.map(::capabilitiesFor)
 
@@ -135,13 +149,32 @@ class YouTubeService(private val connection: MusicServerConnection) {
 
     // One thread, so the download bookkeeping below needs no locking
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
-    /** Song ids of running server download jobs, by job id. */
-    private val runningJobs = mutableMapOf<String, String>()
+    /** Song ids of running server download jobs and whether they download the video, by job id. */
+    private val runningJobs = mutableMapOf<String, JobTarget>()
     private var pollJob: Job? = null
 
     private val _downloads = MutableStateFlow<Map<String, DownloadStatus>>(emptyMap())
     /** Downloads requested in this session, by song id; they keep running when the requesting screen is left. */
     val downloads: StateFlow<Map<String, DownloadStatus>> = _downloads.asStateFlow()
+
+    private val _videoDownloads = MutableStateFlow<Map<String, DownloadStatus>>(emptyMap())
+    /** Like [downloads], of the songs (videos) downloaded as music videos, see [YouTubeDownloadRequest.asVideo]. */
+    val videoDownloads: StateFlow<Map<String, DownloadStatus>> = _videoDownloads.asStateFlow()
+
+    /** The highest resolution (height in pixels) music videos get downloaded in, see [AppSettings.musicVideoMaxHeight]. */
+    val musicVideoMaxHeight: Int
+        get() = settingsHolder?.settings?.value?.musicVideoMaxHeight ?: DEFAULT_MUSIC_VIDEO_MAX_HEIGHT
+
+    /**
+     * The music video library videos were last downloaded into, or of [YouTubeCapabilities.videoLibraries] the first;
+     * null if the server has none.
+     */
+    val lastVideoLibrary: VideoLibrary?
+        get() {
+            val libraries = currentCapabilities.videoLibraries
+            val last = settingsHolder?.settings?.value?.musicVideoLibraryId
+            return libraries.firstOrNull { it.id == last } ?: libraries.firstOrNull()
+        }
 
     private val _requestedSongs = MutableStateFlow<List<Song>>(emptyList())
     /** The songs downloaded (or being downloaded) in this session, latest request first; [downloads] has their status. */
@@ -194,6 +227,8 @@ class YouTubeService(private val connection: MusicServerConnection) {
             songLookup = server?.songLookupAvailable == true,
             radio = server?.radioAvailable == true,
             albumArtists = server?.albumArtistsAvailable == true,
+            videoDownloads = server?.canDownload == true && server.videoDownloadAvailable && server.musicVideoLibraries.isNotEmpty(),
+            videoLibraries = server?.musicVideoLibraries.orEmpty().map { VideoLibrary(it.id, it.name) },
         )
     }
 
@@ -306,6 +341,25 @@ class YouTubeService(private val connection: MusicServerConnection) {
         return connection.jellyfinApi.getYouTubeAlbum(browseId).toAlbum().also { checkDownloaded(it.songs) }
     }
 
+    /** Upload years of videos looked up by [uploadYear], by song id; null if unknown. */
+    private val uploadYears = MutableStateFlow<Map<String, Int?>>(emptyMap())
+
+    /** The year the video [song] got uploaded, e.g. to tag it as music video with; null if unknown. */
+    suspend fun uploadYear(song: Song): Int? {
+        val videoId = song.youTubeVideoId ?: return null
+        uploadYears.value.let { if (song.id in it) return it[song.id] }
+        val year = try {
+            connection.jellyfinApi.getYouTubeUploadDate(videoId).uploadDate?.take(4)?.toIntOrNull()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Only a suggestion; asked again the next time
+            return null
+        }
+        uploadYears.value += song.id to year
+        return year
+    }
+
     /** Release years of YouTube Music albums looked up by [albumYear], by album id; null if the album tells none. */
     private val albumYears = MutableStateFlow<Map<String, Int?>>(emptyMap())
 
@@ -362,7 +416,12 @@ class YouTubeService(private val connection: MusicServerConnection) {
      */
     fun checkDownloaded(songs: List<Song>) {
         if (!currentCapabilities.canDownload) return
-        val videoIds = songs.mapNotNull { song -> song.youTubeVideoId?.takeIf { _downloads.value[song.id] == null } }
+        val videos = currentCapabilities.videoDownloads
+        val videoIds = songs.mapNotNull { song ->
+            song.youTubeVideoId?.takeIf {
+                _downloads.value[song.id] == null || (videos && song.isVideo && _videoDownloads.value[song.id] == null)
+            }
+        }
         if (videoIds.isEmpty()) return
         scope.launch { markDownloaded(videoIds) }
     }
@@ -370,14 +429,17 @@ class YouTubeService(private val connection: MusicServerConnection) {
     private suspend fun markDownloaded(videoIds: List<String>) {
         for (track in downloadedTracks(videoIds)) {
             val songId = YOUTUBE_SONG_ID_PREFIX + track.videoId
-            if (_downloads.value[songId] == null) setStatus(songId, DownloadStatus.InLibrary)
+            if (statuses(track.isVideo).value[songId] == null) setStatus(songId, DownloadStatus.InLibrary, track.isVideo)
         }
     }
 
-    /** Looks up those of [videoIds] that are in the library and records their [libraryFormats]. */
+    /**
+     * Looks up those of [videoIds] that are in the library (as tracks and, if the server can tell, as music videos)
+     * and records the [libraryFormats] of the tracks.
+     */
     private suspend fun downloadedTracks(videoIds: List<String>): List<DownloadedTrackDto> = try {
-        connection.jellyfinApi.getDownloadedYouTube(videoIds).also { tracks ->
-            val formats = tracks.filter { it.codec != null || it.bitRate != null }
+        connection.jellyfinApi.getDownloadedYouTube(videoIds, includeVideos = currentCapabilities.videoDownloads).also { tracks ->
+            val formats = tracks.filter { !it.isVideo && (it.codec != null || it.bitRate != null) }
                 .associate { YOUTUBE_SONG_ID_PREFIX + it.videoId to AudioStreamInfo(it.codec, it.bitRate) }
             if (formats.isNotEmpty()) _libraryFormats.value += formats
         }
@@ -418,17 +480,23 @@ class YouTubeService(private val connection: MusicServerConnection) {
     private suspend fun request(requests: List<YouTubeDownloadRequest>) {
         for (request in requests) {
             val song = request.song
-            val status = _downloads.value[song.id]
+            val asVideo = request.asVideo
+            val status = statuses(asVideo).value[song.id]
             if (status == DownloadStatus.InProgress || status is DownloadStatus.Done || status == DownloadStatus.InLibrary) continue
+            if (asVideo && request.videoLibraryId != null) settingsHolder?.update { copy(musicVideoLibraryId = request.videoLibraryId) }
             addRequested(song)
-            setStatus(song.id, DownloadStatus.InProgress)
+            setStatus(song.id, DownloadStatus.InProgress, asVideo)
+            val target = JobTarget(song.id, asVideo)
             try {
-                val job = connection.jellyfinApi.requestDownload(request.toDto())
-                update(job.id, song.id, job.state, job.message, job.path)
+                val dto = request.toDto().let {
+                    if (asVideo) it.copy(videoMaxHeight = settingsHolder?.settings?.value?.musicVideoMaxHeight) else it
+                }
+                val job = connection.jellyfinApi.requestDownload(dto)
+                update(job.id, target, job.state, job.message, job.path)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                setStatus(song.id, DownloadStatus.Failed(e.message ?: "Download failed"))
+                setStatus(song.id, DownloadStatus.Failed(e.message ?: "Download failed"), asVideo)
             }
         }
         startPolling()
@@ -510,7 +578,7 @@ class YouTubeService(private val connection: MusicServerConnection) {
         scope.launch {
             for (job in jobs) {
                 songs.firstOrNull { it.youTubeVideoId == job.videoId }?.let(::addRequested)
-                update(job.id, YOUTUBE_SONG_ID_PREFIX + job.videoId, job.state, job.message, job.path)
+                update(job.id, JobTarget(YOUTUBE_SONG_ID_PREFIX + job.videoId, job.asVideo), job.state, job.message, job.path)
             }
             startPolling()
         }
@@ -528,39 +596,42 @@ class YouTubeService(private val connection: MusicServerConnection) {
             try {
                 val jobs = connection.jellyfinApi.getDownloads().associateBy { it.id }
                 failures = 0
-                for ((jobId, songId) in runningJobs.toList()) {
+                for ((jobId, target) in runningJobs.toList()) {
                     // Jobs vanish if the server restarted or pruned them
                     val job = jobs[jobId]
-                    if (job == null) update(jobId, songId, "Failed", "The server lost the download", null)
-                    else update(jobId, songId, job.state, job.message, job.path)
+                    if (job == null) update(jobId, target, "Failed", "The server lost the download", null)
+                    else update(jobId, target, job.state, job.message, job.path)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (++failures < 5) continue
-                for ((jobId, songId) in runningJobs.toList()) update(jobId, songId, "Failed", e.message, null)
+                for ((jobId, target) in runningJobs.toList()) update(jobId, target, "Failed", e.message, null)
             }
         }
     }
 
-    private fun update(jobId: String, songId: String, state: String, message: String?, path: String?) {
+    private fun update(jobId: String, target: JobTarget, state: String, message: String?, path: String?) {
+        val (songId, asVideo) = target
+        val statuses = statuses(asVideo)
         when (state) {
             // Done once the file is in the library folder; the server scans it in the background
             "Queued", "Downloading" -> {
-                runningJobs[jobId] = songId
-                if (_downloads.value[songId] != DownloadStatus.InProgress) setStatus(songId, DownloadStatus.InProgress)
+                runningJobs[jobId] = target
+                if (statuses.value[songId] != DownloadStatus.InProgress) setStatus(songId, DownloadStatus.InProgress, asVideo)
             }
             "Failed" -> {
                 runningJobs.remove(jobId)
                 // The file is saved already if it was importing; losing track of the scan doesn't undo that
-                if (_downloads.value[songId] !is DownloadStatus.Done) setStatus(songId, DownloadStatus.Failed(message ?: "Download failed"))
+                if (statuses.value[songId] !is DownloadStatus.Done) setStatus(songId, DownloadStatus.Failed(message ?: "Download failed"), asVideo)
             }
             else -> {
                 // Still polled while importing, so the "scanning library" message gets replaced once the scan is done
-                if (state == "Importing") runningJobs[jobId] = songId else runningJobs.remove(jobId)
-                val wasDone = _downloads.value[songId] is DownloadStatus.Done
-                setStatus(songId, DownloadStatus.Done(message ?: "Saved to $path on the server"))
-                if (!wasDone) songId.youTubeId?.let { videoId -> scope.launch { downloadedTracks(listOf(videoId)) } }
+                if (state == "Importing") runningJobs[jobId] = target else runningJobs.remove(jobId)
+                val wasDone = statuses.value[songId] is DownloadStatus.Done
+                setStatus(songId, DownloadStatus.Done(message ?: "Saved to $path on the server"), asVideo)
+                // For the codec and bitrate of the track
+                if (!wasDone && !asVideo) songId.youTubeId?.let { videoId -> scope.launch { downloadedTracks(listOf(videoId)) } }
             }
         }
     }
@@ -569,9 +640,14 @@ class YouTubeService(private val connection: MusicServerConnection) {
         _requestedSongs.value = listOf(song) + _requestedSongs.value.filterNot { it.id == song.id }
     }
 
-    private fun setStatus(songId: String, status: DownloadStatus) {
-        _downloads.value += songId to status
+    private fun statuses(asVideo: Boolean) = if (asVideo) _videoDownloads else _downloads
+
+    private fun setStatus(songId: String, status: DownloadStatus, asVideo: Boolean = false) {
+        statuses(asVideo).value += songId to status
     }
+
+    /** What a download job downloads: the song with [songId], with [asVideo] its video. */
+    private data class JobTarget(val songId: String, val asVideo: Boolean)
 }
 
 /** YouTube thumbnail URLs encode their size (e.g. `=w60-h60-l90-rj`); request a specific one instead. */
@@ -662,7 +738,11 @@ private fun YouTubeDownloadRequest.toDto() = YouTubeSongDto(
     duration = song.duration,
     isVideo = song.isVideo,
     genre = song.genre?.takeIf { it.isNotBlank() },
-    albumArtists = albumArtists?.takeIf { it.isNotEmpty() },
-    startTime = startTime,
-    endTime = endTime,
+    albumArtists = albumArtists?.takeIf { it.isNotEmpty() && !asVideo },
+    // Videos are always downloaded whole
+    startTime = startTime.takeUnless { asVideo },
+    endTime = endTime.takeUnless { asVideo },
+    asVideo = asVideo,
+    videoLibraryId = videoLibraryId.takeIf { asVideo },
+    year = year.takeIf { asVideo },
 )

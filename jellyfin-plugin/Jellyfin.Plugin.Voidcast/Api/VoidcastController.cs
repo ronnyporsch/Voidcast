@@ -56,6 +56,7 @@ public class VoidcastController : ControllerBase
     [HttpGet("Info")]
     public async Task<ActionResult<PluginInfoDto>> GetInfo(CancellationToken cancellationToken)
     {
+        var videoLibraries = _downloads.GetMusicVideoLibraries();
         return new PluginInfoDto
         {
             Version = Plugin.Instance!.Version.ToString(),
@@ -70,6 +71,8 @@ public class VoidcastController : ControllerBase
             RadioAvailable = true,
             AlbumArtistsAvailable = true,
             LyricsAvailable = true,
+            VideoDownloadAvailable = videoLibraries.Count > 0,
+            MusicVideoLibraries = videoLibraries.ToList(),
             NewReleasesMinSongs = Plugin.Instance.Configuration.NewReleasesMinSongs,
             NewReleasesFavoritesOnly = Plugin.Instance.Configuration.NewReleasesFavoritesOnly,
             CanConfigureNewReleases = User.IsInRole("Administrator"),
@@ -132,6 +135,28 @@ public class VoidcastController : ControllerBase
             return song != null ? song : NotFound();
         }
         catch (HttpRequestException e)
+        {
+            return Problem(e.Message, statusCode: StatusCodes.Status502BadGateway);
+        }
+    }
+
+    /// <summary>
+    /// When the song or video got uploaded, e.g. to tag a music video with its year (see
+    /// <see cref="PluginInfoDto.VideoDownloadAvailable"/>, which comes with it).
+    /// </summary>
+    [HttpGet("YouTube/Songs/{videoId}/UploadDate")]
+    public async Task<ActionResult<YouTubeUploadDateDto>> GetUploadDate([FromRoute] string videoId, CancellationToken cancellationToken)
+    {
+        if (!YtDlpService.IsValidVideoId(videoId))
+        {
+            return BadRequest();
+        }
+
+        try
+        {
+            return new YouTubeUploadDateDto { UploadDate = await _youTubeMusic.GetUploadDateAsync(videoId, cancellationToken).ConfigureAwait(false) };
+        }
+        catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException)
         {
             return Problem(e.Message, statusCode: StatusCodes.Status502BadGateway);
         }
@@ -304,7 +329,10 @@ public class VoidcastController : ControllerBase
         }
     }
 
-    /// <summary>Queues a download of a YouTube Music track (a result of <see cref="Search"/>) into the music library.</summary>
+    /// <summary>
+    /// Queues a download of a YouTube Music track (a result of <see cref="Search"/>) into the music library, or with
+    /// <see cref="YouTubeSongDto.AsVideo"/> of the video into a music video library.
+    /// </summary>
     [HttpPost("Downloads")]
     [ProducesResponseType(StatusCodes.Status202Accepted)]
     public ActionResult<DownloadJobDto> RequestDownload([FromBody] YouTubeSongDto song)
@@ -330,17 +358,20 @@ public class VoidcastController : ControllerBase
     }
 
     /// <summary>
-    /// Returns those of the given video ids that are already in the library (Jellyfin keeps their YouTube Music id,
-    /// see <see cref="YouTubeMusicId"/>), or just got downloaded and aren't scanned yet.
+    /// Returns those of the given video ids that are already in the library as tracks (Jellyfin keeps their YouTube
+    /// Music id, see <see cref="YouTubeMusicId"/>), or just got downloaded and aren't scanned yet.
     /// </summary>
     [HttpPost("YouTube/Downloaded")]
     public ActionResult<IReadOnlyList<string>> GetDownloaded([FromBody] List<string> videoIds) =>
         Ok(_downloads.FindDownloaded(videoIds.Where(YtDlpService.IsValidVideoId).Take(500)).Select(track => track.VideoId).ToList());
 
-    /// <summary>Like <see cref="GetDownloaded"/>, with codec and bitrate of the downloaded files.</summary>
+    /// <summary>
+    /// Like <see cref="GetDownloaded"/>, with codec and bitrate of the downloaded files; with
+    /// <paramref name="includeVideos"/> also those in the library as music videos (see <see cref="DownloadedTrack.IsVideo"/>).
+    /// </summary>
     [HttpPost("YouTube/Downloaded/Details")]
-    public ActionResult<IReadOnlyList<DownloadedTrack>> GetDownloadedDetails([FromBody] List<string> videoIds) =>
-        Ok(_downloads.FindDownloaded(videoIds.Where(YtDlpService.IsValidVideoId).Take(500)));
+    public ActionResult<IReadOnlyList<DownloadedTrack>> GetDownloadedDetails([FromBody] List<string> videoIds, [FromQuery] bool includeVideos) =>
+        Ok(_downloads.FindDownloaded(videoIds.Where(YtDlpService.IsValidVideoId).Take(500), includeVideos));
 
     /// <summary>Returns those of the given album ids whose tracks are all in the library.</summary>
     [HttpPost("YouTube/Albums/Downloaded")]

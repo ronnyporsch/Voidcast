@@ -11,6 +11,7 @@ using Jellyfin.Plugin.Voidcast.Api;
 using MediaBrowser.Common.Net;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Playlists;
+using MediaBrowser.Model.Globalization;
 using MediaBrowser.Model.Tasks;
 using Microsoft.Extensions.Logging;
 
@@ -26,6 +27,9 @@ public partial class DownloadManager
     private const int MaxRetainedAdditions = 50;
     private const int MaxTextLength = 500;
     private const int MaxArtists = 50;
+
+    /// <summary>The highest resolution (height in pixels) videos get downloaded in if the client doesn't tell one.</summary>
+    public const int DefaultVideoMaxHeight = 1080;
     /// <summary>Downloads a user can have waiting or running; more would only pile up in memory.</summary>
     private const int MaxPendingJobsPerUser = 1000;
     /// <summary>A download that takes longer hangs, and would keep others from starting forever.</summary>
@@ -53,6 +57,7 @@ public partial class DownloadManager
     private readonly SemaphoreSlim _albumLookups = new(4, 4);
     /// <summary>Held while a download picks its file name and moves there, so two can't pick the same.</summary>
     private readonly object _targetLock = new();
+    private readonly ILocalizationManager _localization;
 
     public DownloadManager(
         ILogger<DownloadManager> logger,
@@ -62,8 +67,10 @@ public partial class DownloadManager
         ITaskManager taskManager,
         IPlaylistManager playlistManager,
         IHttpClientFactory httpClientFactory,
-        DownloadedTracks downloaded)
+        DownloadedTracks downloaded,
+        ILocalizationManager localization)
     {
+        _localization = localization;
         _logger = logger;
         _ytDlp = ytDlp;
         _youTubeMusic = youTubeMusic;
@@ -91,17 +98,44 @@ public partial class DownloadManager
             .FirstOrDefault();
     }
 
+    /// <summary>Returns the libraries music videos can be downloaded into: those of type music videos with a folder.</summary>
+    public IReadOnlyList<MusicVideoLibraryDto> GetMusicVideoLibraries() =>
+        MusicVideoFolders().Select(folder => new MusicVideoLibraryDto { Id = folder.Id, Name = folder.Name }).ToList();
+
+    private IEnumerable<(string Id, string Name, string Location)> MusicVideoFolders() =>
+        _libraryManager.GetVirtualFolders()
+            .Where(folder => folder.CollectionType?.ToString() == "musicvideos" && folder.Locations.Length > 0 && !string.IsNullOrEmpty(folder.ItemId))
+            .Select(folder => (Id: folder.ItemId, folder.Name, Location: folder.Locations[0]));
+
+    /// <summary>
+    /// Returns the folder to download a music video into: the first folder of the music video library
+    /// <paramref name="libraryId"/>, or of the first one if null.
+    /// </summary>
+    private string GetVideoDirectory(string? libraryId)
+    {
+        var folders = MusicVideoFolders().ToList();
+        if (string.IsNullOrEmpty(libraryId))
+        {
+            return folders.Count > 0 ? folders[0].Location : throw new InvalidOperationException("The server has no music video library");
+        }
+
+        var match = folders.FirstOrDefault(folder => string.Equals(folder.Id, libraryId, StringComparison.OrdinalIgnoreCase));
+        return match.Location ?? throw new ArgumentException("No music video library with that id");
+    }
+
     public DownloadJobDto Enqueue(YouTubeSongDto song, Guid userId) => EnqueueJob(song, userId).Dto;
 
     private Job EnqueueJob(YouTubeSongDto song, Guid userId)
     {
         ValidateSong(song);
-        var targetDir = GetDownloadDirectory()
-            ?? throw new InvalidOperationException("No download folder configured and no music library found");
+        var targetDir = song.AsVideo
+            ? GetVideoDirectory(song.VideoLibraryId)
+            : GetDownloadDirectory() ?? throw new InvalidOperationException("No download folder configured and no music library found");
 
         // Requesting the same track again while it's being downloaded just returns the running job
         var running = _jobs.Values.FirstOrDefault(job =>
-            job.UserId == userId && job.Dto.VideoId == song.VideoId && job.Dto.State is DownloadState.Queued or DownloadState.Downloading or DownloadState.Importing);
+            job.UserId == userId && job.Dto.VideoId == song.VideoId && job.Dto.AsVideo == song.AsVideo
+            && job.Dto.State is DownloadState.Queued or DownloadState.Downloading or DownloadState.Importing);
         if (running != null)
         {
             return running;
@@ -117,6 +151,7 @@ public partial class DownloadManager
             Id = Guid.NewGuid(),
             VideoId = song.VideoId,
             Title = song.Title,
+            AsVideo = song.AsVideo,
             State = DownloadState.Queued,
             CreatedAt = DateTime.UtcNow,
         };
@@ -139,9 +174,31 @@ public partial class DownloadManager
             throw new ArgumentException("A title is required");
         }
 
+        if (song.AsVideo)
+        {
+            // Videos are always downloaded whole
+            song.StartTime = null;
+            song.EndTime = null;
+        }
+
         if (song.StartTime < 0 || song.EndTime <= (song.StartTime ?? 0))
         {
             throw new ArgumentException("The end must be after the start");
+        }
+
+        if (song.Year is < 1 or > 9999)
+        {
+            throw new ArgumentException("Invalid year");
+        }
+
+        if (song.VideoMaxHeight is < 144 or > 4320)
+        {
+            throw new ArgumentException("The resolution must be between 144 and 4320");
+        }
+
+        if (song.VideoLibraryId is { Length: > MaxTextLength })
+        {
+            throw new ArgumentException("Invalid library id");
         }
 
         // They end up in tags and file names
@@ -164,6 +221,8 @@ public partial class DownloadManager
     {
         foreach (var song in songs)
         {
+            // Playlists get tracks
+            song.AsVideo = false;
             ValidateSong(song);
         }
 
@@ -259,8 +318,8 @@ public partial class DownloadManager
     }
 
     /// <summary>Returns those of <paramref name="videoIds"/> that are already in the library (or just got downloaded).</summary>
-    public IReadOnlyList<DownloadedTrack> FindDownloaded(IEnumerable<string> videoIds) =>
-        _downloaded.FindDownloaded(videoIds);
+    public IReadOnlyList<DownloadedTrack> FindDownloaded(IEnumerable<string> videoIds, bool includeVideos = false) =>
+        _downloaded.FindDownloaded(videoIds, includeVideos);
 
     /// <summary>Returns those of <paramref name="albumIds"/> whose tracks are all in the library.</summary>
     public async Task<IReadOnlyList<string>> FindDownloadedAlbumsAsync(IEnumerable<string> albumIds, CancellationToken cancellationToken)
@@ -320,7 +379,9 @@ public partial class DownloadManager
                 using var timeout = new CancellationTokenSource(DownloadTimeout);
                 try
                 {
-                    target = await DownloadAsync(song, targetDir, timeout.Token).ConfigureAwait(false);
+                    target = song.AsVideo
+                        ? await DownloadVideoAsync(song, targetDir, timeout.Token).ConfigureAwait(false)
+                        : await DownloadAsync(song, targetDir, timeout.Token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
@@ -333,7 +394,7 @@ public partial class DownloadManager
             }
 
             job.Dto.Path = target;
-            _downloaded.Add(song.VideoId, target);
+            _downloaded.Add(song.VideoId, target, song.AsVideo);
             job.Dto.State = DownloadState.Importing;
             job.Dto.Message = "Saved to " + target + ", scanning library";
             _logger.LogInformation("Downloaded {VideoId} to {Path}", song.VideoId, target);
@@ -370,7 +431,7 @@ public partial class DownloadManager
         var workDir = Directory.CreateTempSubdirectory("voidcast-dl").FullName;
         try
         {
-            var audio = await _ytDlp.DownloadAudioAsync(song.VideoId, workDir, null, cancellationToken, song.StartTime, song.EndTime)
+            var (audio, language) = await _ytDlp.DownloadAudioAsync(song.VideoId, workDir, null, cancellationToken, song.StartTime, song.EndTime)
                 .ConfigureAwait(false);
             var album = await GetAlbumAsync(song.AlbumId, cancellationToken).ConfigureAwait(false);
             var tags = TrackTagsBuilder.Build(song, album);
@@ -380,6 +441,7 @@ public partial class DownloadManager
                 cancellationToken).ConfigureAwait(false);
 
             AudioTagger.Write(audio, tags, cover?.Data, cover?.MimeType);
+            WriteLanguage(audio, language);
 
             var path = Path.Combine(targetDir, GetRelativePath(tags));
             var extension = Path.GetExtension(audio).ToLowerInvariant();
@@ -420,6 +482,102 @@ public partial class DownloadManager
                 _logger.LogDebug(e, "Could not delete {Dir}", workDir);
             }
         }
+    }
+
+    /// <summary>
+    /// Sets the language of the audio of <paramref name="path"/> to <paramref name="youTubeLanguage"/> (what YouTube
+    /// has for the video), or to undetermined if unknown: YouTube's streams all claim English. Not worth failing the
+    /// download for.
+    /// </summary>
+    private void WriteLanguage(string path, string? youTubeLanguage)
+    {
+        var code = StreamLanguage.ToIso6392(youTubeLanguage, twoLetter => _localization.FindLanguageInfo(twoLetter)?.ThreeLetterISOLanguageName);
+        try
+        {
+            StreamLanguage.Write(path, code);
+        }
+        catch (Exception e) when (e is IOException or TagLib.CorruptFileException or TagLib.UnsupportedFormatException)
+        {
+            _logger.LogWarning(e, "Could not set the audio language of {Path}", path);
+        }
+    }
+
+    /// <summary>
+    /// Downloads the whole video, tags it (with its thumbnail as embedded cover) and moves it to
+    /// <c>targetDir/Artist/Title.mp4</c>, next to an NFO file <c>Title.nfo</c> with its details. Returns the video's path.
+    /// </summary>
+    private async Task<string> DownloadVideoAsync(YouTubeSongDto song, string targetDir, CancellationToken cancellationToken)
+    {
+        var workDir = Directory.CreateTempSubdirectory("voidcast-dl").FullName;
+        try
+        {
+            var (video, language) = await _ytDlp.DownloadVideoAsync(song.VideoId, workDir, song.VideoMaxHeight ?? DefaultVideoMaxHeight, cancellationToken)
+                .ConfigureAwait(false);
+            var tags = MusicVideoNfo.BuildTags(song);
+            var thumbnail = await DownloadVideoThumbnailAsync(song.VideoId, cancellationToken).ConfigureAwait(false);
+            MusicVideoNfo.WriteTags(video, tags, thumbnail?.Data, thumbnail?.MimeType);
+            WriteLanguage(video, language);
+
+            var artist = new[] { tags.Artists.FirstOrDefault(), tags.Artist }
+                .FirstOrDefault(name => !string.IsNullOrWhiteSpace(name)) ?? "Unknown Artist";
+            var path = Path.Combine(targetDir, SanitizeFileName(artist), SanitizeFileName(tags.Title));
+            var directory = Path.GetDirectoryName(path)!;
+            // The names are sanitized, but they come from the client's request
+            var root = Path.GetFullPath(targetDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (!Path.GetFullPath(path).StartsWith(root, StringComparison.Ordinal))
+            {
+                throw new ArgumentException("The video's details don't make a path inside the library folder");
+            }
+
+            Directory.CreateDirectory(directory);
+            // Copy under a non-video extension first so the library scan never picks up a half-written file
+            var partial = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".part");
+            try
+            {
+                File.Copy(video, partial, true);
+                lock (_targetLock)
+                {
+                    var target = FreeVideoTarget(path, song.VideoId);
+                    // Before the video, so the scan that finds the video finds its details too
+                    File.WriteAllText(Path.ChangeExtension(target, ".nfo"), MusicVideoNfo.Write(tags));
+                    File.Move(partial, target, true);
+                    return target;
+                }
+            }
+            finally
+            {
+                File.Delete(partial);
+            }
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(workDir, true);
+            }
+            catch (IOException e)
+            {
+                _logger.LogDebug(e, "Could not delete {Dir}", workDir);
+            }
+        }
+    }
+
+    /// <summary>Returns the largest 16:9 thumbnail of the video that there is, or null if none could be loaded.</summary>
+    private async Task<(byte[] Data, string MimeType)?> DownloadVideoThumbnailAsync(string videoId, CancellationToken cancellationToken)
+    {
+        // maxresdefault (1280x720) only exists for HD videos; hqdefault (480x360) always, letterboxed to 4:3
+        foreach (var name in new[] { "maxresdefault", "sddefault", "hqdefault" })
+        {
+            var thumbnail = await DownloadCoverAsync($"https://i.ytimg.com/vi/{videoId}/{name}.jpg", cancellationToken, logMissing: false).ConfigureAwait(false);
+            // MP4 can only embed JPEG and PNG
+            if (thumbnail?.MimeType is "image/jpeg" or "image/png")
+            {
+                return thumbnail;
+            }
+        }
+
+        _logger.LogWarning("Found no thumbnail of {VideoId}", videoId);
+        return null;
     }
 
     /// <summary>
@@ -470,6 +628,32 @@ public partial class DownloadManager
         }
     }
 
+    /// <summary>
+    /// Returns <paramref name="path"/> with ".mp4", or with a number before it if any file of that name exists (e.g. a
+    /// video in another format with its own NFO file) that isn't an earlier download of <paramref name="videoId"/>.
+    /// </summary>
+    private string FreeVideoTarget(string path, string videoId)
+    {
+        var directory = Path.GetDirectoryName(path)!;
+        for (var number = 1; ; number++)
+        {
+            var stem = Path.GetFileName(path) + (number == 1 ? string.Empty : $" ({number.ToString(System.Globalization.CultureInfo.InvariantCulture)})");
+            var target = Path.Combine(directory, stem + ".mp4");
+            var others = Directory.EnumerateFiles(directory)
+                .Where(file => string.Equals(Path.GetFileNameWithoutExtension(file), stem, StringComparison.OrdinalIgnoreCase))
+                .Where(file => !string.Equals(Path.GetExtension(file), ".nfo", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            var free = others.Count == 0
+                ? !File.Exists(Path.Combine(directory, stem + ".nfo"))
+                // Downloaded before: replaced, NFO file and all
+                : others.Count == 1 && others[0] == target && _downloaded.IsDownloadOf(target, videoId);
+            if (free)
+            {
+                return target;
+            }
+        }
+    }
+
     private async Task<YouTubeAlbum?> GetAlbumAsync(string albumId, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(albumId))
@@ -490,7 +674,7 @@ public partial class DownloadManager
     }
 
     /// <summary>Returns the image at <paramref name="url"/> and its MIME type, or null if it can't be used as cover.</summary>
-    private async Task<(byte[] Data, string MimeType)?> DownloadCoverAsync(string? url, CancellationToken cancellationToken)
+    private async Task<(byte[] Data, string MimeType)?> DownloadCoverAsync(string? url, CancellationToken cancellationToken, bool logMissing = true)
     {
         // Only fetch from YouTube's image hosts: the URL is part of the client's request
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
@@ -540,7 +724,11 @@ public partial class DownloadManager
         }
         catch (Exception e) when (e is HttpRequestException or IOException)
         {
-            _logger.LogWarning(e, "Could not download cover {Url}", url);
+            if (logMissing || e is not HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound })
+            {
+                _logger.LogWarning(e, "Could not download cover {Url}", url);
+            }
+
             return null;
         }
     }

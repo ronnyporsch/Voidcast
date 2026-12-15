@@ -304,6 +304,7 @@ fun SongContextMenu(
     // YouTube Music songs can be downloaded into the server's library
     val youTubeDownloads = LocalYouTubeDownloads.current
     val youTubeStatuses by (youTubeDownloads?.downloads ?: remember { MutableStateFlow(emptyMap<String, DownloadStatus>()) }).collectAsState()
+    val youTubeVideoStatuses by (youTubeDownloads?.videoDownloads ?: remember { MutableStateFlow(emptyMap<String, DownloadStatus>()) }).collectAsState()
     var downloadDialogSong by remember { mutableStateOf<Song?>(null) }
     var downloadDialogAlbum by remember { mutableStateOf<Album?>(null) }
     val scope = rememberCoroutineScope()
@@ -505,8 +506,13 @@ fun SongContextMenu(
                 }
             }
             if (youTubeDownloads != null) {
+                fun DownloadStatus?.isMissing() = this == null || this is DownloadStatus.Failed
+                // A single video may still be missing as music video; the dialog asks which to download
+                val videoMissing = songs.singleOrNull()?.takeIf {
+                    it.isYouTube && it.isVideo && youTubeDownloads.currentCapabilities.videoDownloads && youTubeVideoStatuses[it.id].isMissing()
+                }
                 val missing = songs.filter { song ->
-                    song.isYouTube && youTubeStatuses[song.id].let { it == null || it is DownloadStatus.Failed }
+                    song.isYouTube && (youTubeStatuses[song.id].isMissing() || song == videoMissing)
                 }
                 if (missing.isNotEmpty()) {
                     DropdownMenuItem(

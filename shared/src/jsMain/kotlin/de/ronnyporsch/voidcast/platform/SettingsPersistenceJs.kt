@@ -1,6 +1,7 @@
 package de.ronnyporsch.voidcast.platform
 
 import de.ronnyporsch.voidcast.domain.model.AppSettings
+import de.ronnyporsch.voidcast.domain.model.DEFAULT_MUSIC_VIDEO_MAX_HEIGHT
 import de.ronnyporsch.voidcast.domain.model.PlaybackSettings
 import de.ronnyporsch.voidcast.domain.model.RepeatMode
 import de.ronnyporsch.voidcast.domain.model.ServerType
@@ -23,6 +24,8 @@ actual fun saveSettings(settings: AppSettings) {
     storage.setItem("repeatMode", settings.playback.repeatMode.name)
     storage.setItem("jellyfinDeviceId", settings.jellyfinDeviceId)
     storage.setItem("libraryView", settings.libraryView.encode())
+    storage.setItem("musicVideoLibraryId", settings.musicVideoLibraryId)
+    storage.setItem("musicVideoMaxHeight", settings.musicVideoMaxHeight.toString())
 }
 
 actual fun loadSettings(): AppSettings? {
@@ -47,5 +50,7 @@ actual fun loadSettings(): AppSettings? {
         ),
         jellyfinDeviceId = storage.getItem("jellyfinDeviceId") ?: "",
         libraryView = decodeLibraryView(storage.getItem("libraryView")),
+        musicVideoLibraryId = storage.getItem("musicVideoLibraryId") ?: "",
+        musicVideoMaxHeight = storage.getItem("musicVideoMaxHeight")?.toIntOrNull() ?: DEFAULT_MUSIC_VIDEO_MAX_HEIGHT,
     )
 }

@@ -56,6 +56,13 @@ public class YouTubeRadioDto
     public string? Continuation { get; set; }
 }
 
+/// <summary>When a video got uploaded, see <c>YouTube/Songs/{videoId}/UploadDate</c>.</summary>
+public class YouTubeUploadDateDto
+{
+    /// <summary>Gets or sets the day as yyyy-MM-dd, null if unknown.</summary>
+    public string? UploadDate { get; set; }
+}
+
 /// <summary>Lyrics of a YouTube Music track, see <c>YouTube/Songs/{videoId}/Lyrics</c>.</summary>
 public class YouTubeLyricsDto
 {
@@ -103,6 +110,35 @@ public class YouTubeSongDto
 
     /// <summary>Gets or sets where a download ends in seconds, to cut off an outro; null keeps the end.</summary>
     public int? EndTime { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether to download the video (with picture, the whole of it) into a music video
+    /// library rather than the audio into the music library, see <see cref="PluginInfoDto.VideoDownloadAvailable"/>.
+    /// </summary>
+    public bool AsVideo { get; set; }
+
+    /// <summary>
+    /// Gets or sets the id of the music video library to download a video into, see
+    /// <see cref="PluginInfoDto.MusicVideoLibraries"/>; null for the first one.
+    /// </summary>
+    public string? VideoLibraryId { get; set; }
+
+    /// <summary>Gets or sets the year to tag a video download with; songs get their album's.</summary>
+    public int? Year { get; set; }
+
+    /// <summary>
+    /// Gets or sets the highest resolution (height in pixels) to download a video in; null for
+    /// <see cref="DownloadManager.DefaultVideoMaxHeight"/>.
+    /// </summary>
+    public int? VideoMaxHeight { get; set; }
+}
+
+/// <summary>A library of the server for music videos, see <see cref="PluginInfoDto.MusicVideoLibraries"/>.</summary>
+public class MusicVideoLibraryDto
+{
+    public string Id { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
 }
 
 /// <summary>A YouTube Music artist search result.</summary>
@@ -255,6 +291,9 @@ public class DownloadJobDto
 
     public string Title { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets a value indicating whether the video gets downloaded, see <see cref="YouTubeSongDto.AsVideo"/>.</summary>
+    public bool AsVideo { get; set; }
+
     public DownloadState State { get; set; }
 
     public string? Message { get; set; }
@@ -329,6 +368,15 @@ public class PluginInfoDto
 
     /// <summary>Gets or sets a value indicating whether lyrics of songs can be loaded, see <c>YouTube/Songs/{videoId}/Lyrics</c>.</summary>
     public bool LyricsAvailable { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether videos can be downloaded into music video libraries, see
+    /// <see cref="YouTubeSongDto.AsVideo"/>; only if there is one of <see cref="MusicVideoLibraries"/>.
+    /// </summary>
+    public bool VideoDownloadAvailable { get; set; }
+
+    /// <summary>Gets or sets the libraries videos can be downloaded into.</summary>
+    public List<MusicVideoLibraryDto> MusicVideoLibraries { get; set; } = [];
 
     public int NewReleasesMinSongs { get; set; }
 

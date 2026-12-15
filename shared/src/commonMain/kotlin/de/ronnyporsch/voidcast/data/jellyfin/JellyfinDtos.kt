@@ -156,6 +156,23 @@ data class PluginInfoDto(
     @SerialName("CanConfigureNewReleases") val canConfigureNewReleases: Boolean = false,
     /** Whether the server has the Playback Reporting history [JellyfinApiService.getWrapped] needs (plugin 1.13.0 and later). */
     @SerialName("WrappedAvailable") val wrappedAvailable: Boolean = false,
+    /** Whether videos can be downloaded into [musicVideoLibraries], see [YouTubeSongDto.asVideo]. */
+    @SerialName("VideoDownloadAvailable") val videoDownloadAvailable: Boolean = false,
+    @SerialName("MusicVideoLibraries") val musicVideoLibraries: List<MusicVideoLibraryDto> = emptyList(),
+)
+
+/** A library of the server videos can be downloaded into, see [PluginInfoDto.musicVideoLibraries]. */
+@Serializable
+data class MusicVideoLibraryDto(
+    @SerialName("Id") val id: String,
+    @SerialName("Name") val name: String = "",
+)
+
+/** When a video got uploaded, see [JellyfinApiService.getYouTubeUploadDate]. */
+@Serializable
+data class YouTubeUploadDateDto(
+    /** yyyy-MM-dd, null if unknown. */
+    @SerialName("UploadDate") val uploadDate: String? = null,
 )
 
 @Serializable
@@ -245,6 +262,16 @@ data class YouTubeSongDto(
     /** Where a download starts and ends, in seconds, to cut off an intro or outro; null keeps it. */
     @SerialName("StartTime") val startTime: Int? = null,
     @SerialName("EndTime") val endTime: Int? = null,
+    /**
+     * Downloads the whole video into a music video library (the one with [videoLibraryId], or the first) rather than
+     * the audio into the music library; needs [PluginInfoDto.videoDownloadAvailable].
+     */
+    @SerialName("AsVideo") val asVideo: Boolean = false,
+    @SerialName("VideoLibraryId") val videoLibraryId: String? = null,
+    /** Tags a video download with it; songs get their album's. */
+    @SerialName("Year") val year: Int? = null,
+    /** The highest resolution (height in pixels) to download a video in; null for the server's default (1080). */
+    @SerialName("VideoMaxHeight") val videoMaxHeight: Int? = null,
 )
 
 @Serializable
@@ -295,6 +322,8 @@ data class DownloadJobDto(
     @SerialName("Id") val id: String,
     @SerialName("VideoId") val videoId: String = "",
     @SerialName("Title") val title: String = "",
+    /** Whether the video gets downloaded as music video, see [YouTubeSongDto.asVideo]. */
+    @SerialName("AsVideo") val asVideo: Boolean = false,
     /** Queued, Downloading, Importing, Completed or Failed. */
     @SerialName("State") val state: String = "",
     @SerialName("Message") val message: String? = null,
@@ -319,12 +348,13 @@ data class PlaylistAdditionDto(
     @SerialName("Jobs") val jobs: List<DownloadJobDto> = emptyList(),
 )
 
-/** A downloaded YouTube Music track; [codec] is a display name, [bitRate] in kbps. */
+/** A downloaded YouTube Music track, or with [isVideo] music video; [codec] is a display name, [bitRate] in kbps. */
 @Serializable
 data class DownloadedTrackDto(
     @SerialName("VideoId") val videoId: String,
     @SerialName("Codec") val codec: String? = null,
     @SerialName("BitRate") val bitRate: Int? = null,
+    @SerialName("IsVideo") val isVideo: Boolean = false,
 )
 
 @Serializable

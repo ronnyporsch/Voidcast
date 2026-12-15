@@ -4,6 +4,7 @@ import de.ronnyporsch.voidcast.ui.components.KeyboardSelection
 import de.ronnyporsch.voidcast.ui.components.RefreshingIndicator
 import de.ronnyporsch.voidcast.domain.model.isYouTubeId
 import de.ronnyporsch.voidcast.ui.components.YouTubeIcon
+import de.ronnyporsch.voidcast.ui.components.videoDownloadStatus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -261,7 +262,7 @@ fun SearchScreen(
                                         { YouTubeDownloadButton(song, download) { viewModel.onEvent(SearchEvent.DownloadYouTubeSong(it)) } }
                                     } else null,
                                 )
-                                YouTubeDownloadMessage(download)
+                                YouTubeDownloadMessage(download, videoDownloadStatus(song))
                             }
                         }
                     }

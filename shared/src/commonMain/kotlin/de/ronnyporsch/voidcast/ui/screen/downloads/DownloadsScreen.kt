@@ -27,6 +27,7 @@ import de.ronnyporsch.voidcast.domain.model.Song
 import de.ronnyporsch.voidcast.domain.model.formatFileSize
 import de.ronnyporsch.voidcast.domain.model.youTubeArtistId
 import de.ronnyporsch.voidcast.ui.LocalCoverArtUrlProvider
+import de.ronnyporsch.voidcast.ui.components.rememberInWindowTooltipPositionProvider
 import de.ronnyporsch.voidcast.ui.components.ArtistImage
 import de.ronnyporsch.voidcast.ui.components.CoverArtImage
 import de.ronnyporsch.voidcast.ui.components.PlaylistDownloadButton
@@ -102,6 +103,7 @@ private fun YouTubeDownloadsList(
 ) {
     val songs by youTube.requestedSongs.collectAsState()
     val downloads by youTube.downloads.collectAsState()
+    val videoDownloads by youTube.videoDownloads.collectAsState()
     val listState = rememberLazyListState()
     RememberScrollPosition(listState, "youTubeDownloads")
 
@@ -111,7 +113,7 @@ private fun YouTubeDownloadsList(
                 Header(
                     title = "YouTube Music downloads",
                     subtitle = if (songs.isEmpty()) "Songs downloaded into the library in this session show up here"
-                    else downloadSummary(songs.map { downloads[it.id] }),
+                    else downloadSummary(songs.flatMap { listOfNotNull(downloads[it.id], videoDownloads[it.id]) }),
                 )
             }
             itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
@@ -128,7 +130,7 @@ private fun YouTubeDownloadsList(
                             YouTubeDownloadButton(song, downloads[song.id]) { youTube.download(it) }
                         },
                     )
-                    YouTubeDownloadMessage(downloads[song.id])
+                    YouTubeDownloadMessage(downloads[song.id], videoDownloads[song.id])
                 }
             }
         }
@@ -344,7 +346,7 @@ fun DownloadsButton(youTube: YouTubeService, deviceDownloads: PlaylistDownloads?
     }
     val description = if (batch.isEmpty()) "Downloads: preparing" else "Downloads: $done of ${batch.size} songs"
     TooltipBox(
-        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        positionProvider = rememberInWindowTooltipPositionProvider(),
         tooltip = { PlainTooltip { Text(description) } },
         state = rememberTooltipState(),
     ) {
