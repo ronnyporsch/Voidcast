@@ -13,6 +13,7 @@ import kotlin.test.assertTrue
 
 class SharedLogicDesktopTest {
 
+    /** A silent WAV: the tests only follow the player's state, and shouldn't make a sound. */
     private fun createWavBytes(durationSeconds: Int = 1): ByteArray {
         val sampleRate = 44100f
         val channels = 2
@@ -30,18 +31,6 @@ class SharedLogicDesktopTest {
         val numFrames = (sampleRate * durationSeconds).toInt()
         val numBytes = numFrames * frameSize
         val pcmData = ByteArray(numBytes)
-        for (i in 0 until numFrames) {
-            val freq = 440.0
-            val angle = 2.0 * Math.PI * i * freq / sampleRate
-            val sample = (Math.sin(angle) * 32767).toInt().toShort()
-            val offset = i * frameSize
-            // left channel
-            pcmData[offset] = (sample.toInt() and 0xFF).toByte()
-            pcmData[offset + 1] = ((sample.toInt() shr 8) and 0xFF).toByte()
-            // right channel
-            pcmData[offset + 2] = (sample.toInt() and 0xFF).toByte()
-            pcmData[offset + 3] = ((sample.toInt() shr 8) and 0xFF).toByte()
-        }
         val bais = ByteArrayInputStream(pcmData)
         val ais = AudioInputStream(bais, format, numFrames.toLong())
         val baos = ByteArrayOutputStream()
