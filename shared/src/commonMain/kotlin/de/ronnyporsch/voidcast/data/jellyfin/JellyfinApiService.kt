@@ -242,9 +242,11 @@ class JellyfinApiService {
         }.buildString()
     }
 
-    fun getImageUrl(itemId: String, size: Int?, imageType: String = "Primary"): String {
+    /** [tag] is the image's tag from the item, which makes the URL change when the image does. */
+    fun getImageUrl(itemId: String, size: Int?, imageType: String = "Primary", tag: String? = null): String {
         val s = requireSession()
         return URLBuilder("${s.serverUrl}/Items/$itemId/Images/$imageType").apply {
+            if (tag != null) parameters.append("tag", tag)
             if (size != null) {
                 parameters.append("fillWidth", size.toString())
                 parameters.append("fillHeight", size.toString())

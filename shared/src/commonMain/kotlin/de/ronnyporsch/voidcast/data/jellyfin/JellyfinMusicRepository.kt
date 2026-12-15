@@ -40,14 +40,11 @@ class JellyfinMusicRepository(
             // The artist's info is worth showing without them
             val similar = async { runCatching { api.getSimilarItems(artistId, SIMILAR_ARTISTS_LIMIT).items.map { it.toArtist() } }.getOrDefault(emptyList()) }
             val artist = api.getItem(artistId)
-            val imageType = when {
-                "Primary" in artist.imageTags -> "Primary"
-                artist.backdropImageTags.isNotEmpty() -> "Backdrop"
-                else -> null
-            }
+            val image = artist.imageTags["Primary"]?.let { "Primary" to it }
+                ?: artist.backdropImageTags.firstOrNull()?.let { "Backdrop" to it }
             ArtistInfo(
                 biography = artist.overview?.takeIf { it.isNotBlank() },
-                largeImageUrl = imageType?.let { api.getImageUrl(artistId, null, it) },
+                largeImageUrl = image?.let { (type, tag) -> api.getImageUrl(artistId, null, type, tag) },
                 similarArtists = similar.await(),
                 genres = artist.genres,
             )
@@ -343,7 +340,11 @@ class JellyfinMusicRepository(
 
     override fun getDownloadUrl(songId: String): String = api.getOriginalAudioUrl(songId)
 
-    override fun getCoverArtUrl(coverArtId: String, size: Int): String = api.getImageUrl(coverArtId, size)
+    override fun getCoverArtUrl(coverArtId: String, size: Int): String {
+        // Cover art ids saved before they carried the image tag have none
+        val (itemId, tag) = coverArtId.split(COVER_ART_TAG_SEPARATOR, limit = 2).let { it[0] to it.getOrNull(1) }
+        return api.getImageUrl(itemId, size, tag = tag)
+    }
 
     /** The songs with these ids, in that order; ids of songs that don't exist (anymore) are left out. */
     suspend fun getSongs(ids: List<String>): Result<List<Song>> = runCatching {
@@ -394,6 +395,16 @@ private fun LyricDto.toLyrics(): Lyrics? =
         Lyrics(lines.map { LyricLine(it.text, it.start?.let { ticks -> ticks / 10_000L }) })
     }
 
+/**
+ * Separates the item id from the image tag in a cover art id. The tag changes with the image, so its URL changes
+ * too and the image loader doesn't keep showing a replaced image from its cache.
+ */
+private const val COVER_ART_TAG_SEPARATOR = ":"
+
+private fun coverArtId(itemId: String, imageTag: String) = itemId + COVER_ART_TAG_SEPARATOR + imageTag
+
+private fun BaseItemDto.primaryCoverArtId(): String? = imageTags["Primary"]?.let { coverArtId(id, it) }
+
 private fun BaseItemDto.ticksToSeconds(): Int = ((runTimeTicks ?: 0L) / 10_000_000L).toInt()
 
 private fun NameIdPairDto.toArtist() = Artist(id = id, name = name)
@@ -403,7 +414,7 @@ private fun BaseItemDto.toArtist() = Artist(
     name = name,
     // Needs the ItemCounts field; an artist's ChildCount counts the entries of its folder, not its albums
     albumCount = albumCount ?: 0,
-    coverArtId = id.takeIf { "Primary" in imageTags },
+    coverArtId = primaryCoverArtId(),
     dateAdded = dateCreated,
 )
 
@@ -413,7 +424,7 @@ private fun BaseItemDto.toAlbum() = Album(
     artist = albumArtist ?: albumArtists.joinToString(", ") { it.name },
     artistId = albumArtists.firstOrNull()?.id.orEmpty(),
     artists = albumArtists.map { it.toArtist() },
-    coverArtId = id.takeIf { "Primary" in imageTags },
+    coverArtId = primaryCoverArtId(),
     songCount = childCount ?: 0,
     year = productionYear,
     duration = ticksToSeconds(),
@@ -430,8 +441,8 @@ internal fun BaseItemDto.toSong() = Song(
     albumId = albumId.orEmpty(),
     // Songs usually only have the album's cover
     coverArtId = when {
-        "Primary" in imageTags -> id
-        albumPrimaryImageTag != null -> albumId
+        "Primary" in imageTags -> primaryCoverArtId()
+        albumPrimaryImageTag != null && albumId != null -> coverArtId(albumId, albumPrimaryImageTag)
         else -> null
     },
     duration = ticksToSeconds(),
@@ -453,6 +464,6 @@ private fun BaseItemDto.toPlaylist() = Playlist(
     name = name,
     songCount = childCount ?: 0,
     duration = ticksToSeconds(),
-    coverArtId = id.takeIf { "Primary" in imageTags },
+    coverArtId = primaryCoverArtId(),
     dateAdded = dateCreated,
 )
