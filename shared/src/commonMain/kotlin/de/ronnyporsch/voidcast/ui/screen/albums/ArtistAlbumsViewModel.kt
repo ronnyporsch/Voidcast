@@ -28,6 +28,8 @@ class ArtistAlbumsViewModel(
 
     private var resolvedArtistId: String? = artistId
     private var storedShown = false
+    /** Whether the server told the music videos, which then aren't replaced by the stored ones. */
+    private var videosLoaded = false
 
     init {
         if (artistId != null && artistId.isYouTubeId) {
@@ -80,7 +82,10 @@ class ArtistAlbumsViewModel(
     private fun loadMusicVideos() {
         launch {
             repository.getArtistMusicVideos(artistName)
-                .onSuccess { setState { copy(musicVideos = it) } }
+                .onSuccess {
+                    videosLoaded = true
+                    setState { copy(musicVideos = it) }
+                }
         }
     }
 
@@ -249,6 +254,7 @@ class ArtistAlbumsViewModel(
                 largeImageUrl = largeImageUrl ?: stored.info?.largeImageUrl,
                 similarArtists = similarArtists.ifEmpty { stored.info?.similarArtists.orEmpty() },
                 artistGenres = artistGenres.ifEmpty { stored.info?.genres.orEmpty() },
+                musicVideos = if (videosLoaded) musicVideos else stored.videos,
                 isLoading = false,
                 isSongsLoading = stored.songs.isEmpty() && isSongsLoading,
                 isRefreshing = true,

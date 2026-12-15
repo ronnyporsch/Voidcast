@@ -7,48 +7,68 @@ import de.ronnyporsch.voidcast.domain.model.Genre
 import de.ronnyporsch.voidcast.domain.model.Song
 import de.ronnyporsch.voidcast.ui.components.matchingSongs
 
-/** The library as far as the downloaded [songs] tell it, for browsing while the server isn't reachable. */
+/**
+ * The library as far as the downloaded [songs] tell it, for browsing while the server isn't reachable. Each part is
+ * worked out when first asked for, as most uses need only one of them.
+ */
 class OfflineLibrary(songs: List<Song>) {
-    val songs = songs.sortedWith(compareBy({ it.album.lowercase() }, { it.discNumber ?: 1 }, { it.track ?: 0 }))
+    val songs: List<Song> by lazy { songs.sortedWith(compareBy({ it.album.lowercase() }, { it.discNumber ?: 1 }, { it.track ?: 0 })) }
 
-    val albums: List<Album> = this.songs
-        .filter { it.albumId.isNotBlank() }
-        .groupBy { it.albumId }
-        .map { (id, songs) ->
-            val first = songs.first()
-            Album(
-                id = id,
-                name = first.album,
-                artist = first.artist,
-                artistId = first.artistId,
-                artists = first.artists,
-                coverArtId = songs.firstNotNullOfOrNull { it.coverArtId },
-                songCount = songs.size,
-                year = songs.firstNotNullOfOrNull { it.year },
-                duration = songs.sumOf { it.duration },
-                songs = songs,
-                dateAdded = songs.mapNotNull { it.dateAdded }.maxOrNull(),
-            )
-        }
+    val albums: List<Album> by lazy {
+        this.songs
+            .filter { it.albumId.isNotBlank() }
+            .groupBy { it.albumId }
+            .map { (id, songs) ->
+                val first = songs.first()
+                Album(
+                    id = id,
+                    name = first.album,
+                    artist = first.artist,
+                    artistId = first.artistId,
+                    artists = first.artists,
+                    coverArtId = songs.firstNotNullOfOrNull { it.coverArtId },
+                    songCount = songs.size,
+                    year = songs.firstNotNullOfOrNull { it.year },
+                    duration = songs.sumOf { it.duration },
+                    songs = songs,
+                    dateAdded = songs.mapNotNull { it.dateAdded }.maxOrNull(),
+                )
+            }
+    }
 
-    val artists: List<Artist> = this.songs
-        .flatMap { it.credits() }
-        .groupBy { it.id.ifBlank { it.name.lowercase() } }
-        .map { (_, credits) ->
-            val artist = credits.first()
-            artist.copy(albumCount = albums.count { album -> album.songs.any { artist.matches(it) } })
+    val artists: List<Artist> by lazy {
+        // How many albums credit each artist id and name, counted in one go rather than per artist
+        val albumsById = mutableMapOf<String, Int>()
+        val albumsByName = mutableMapOf<String, Int>()
+        for (album in albums) {
+            val credits = album.songs.flatMap { it.credits() }
+            credits.mapNotNullTo(mutableSetOf()) { it.id.ifBlank { null } }
+                .forEach { albumsById[it] = (albumsById[it] ?: 0) + 1 }
+            credits.mapTo(mutableSetOf()) { it.name.lowercase() }
+                .forEach { albumsByName[it] = (albumsByName[it] ?: 0) + 1 }
         }
-        .sortedBy { it.name.lowercase() }
+        this.songs
+            .flatMap { it.credits() }
+            .groupBy { it.id.ifBlank { it.name.lowercase() } }
+            .map { (_, credits) ->
+                val artist = credits.first()
+                val albumCount = if (artist.id.isNotBlank()) albumsById[artist.id] else albumsByName[artist.name.lowercase()]
+                artist.copy(albumCount = albumCount ?: 0)
+            }
+            .sortedBy { it.name.lowercase() }
+    }
 
     /** Genres by name, as far as the songs have one. */
-    val genres: List<Genre> = this.songs
-        .filter { !it.genre.isNullOrBlank() }
-        .groupBy { it.genre!!.lowercase() }
-        .map { (_, songs) ->
-            val name = songs.first().genre!!
-            Genre(id = name, name = name, albumCount = songs.map { it.albumId }.distinct().size, songCount = songs.size)
-        }
-        .sortedBy { it.name.lowercase() }
+    val genres: List<Genre> by lazy {
+        this.songs
+            .filter { !it.genre.isNullOrBlank() }
+            .groupBy { it.genre!!.lowercase() }
+            .map { (_, songs) ->
+                val name = songs.first().genre!!
+                Genre(id = name, name = name, albumCount = songs.map { it.albumId }.distinct().size, songCount = songs.size)
+            }
+            .sortedBy { it.name.lowercase() }
+    }
 
     fun songsOfGenre(name: String): List<Song> =
         songs.filter { it.genre.equals(name, ignoreCase = true) }
@@ -86,7 +106,4 @@ class OfflineLibrary(songs: List<Song>) {
 
     private fun Song.credits(): List<Artist> =
         artists.ifEmpty { listOf(Artist(artistId, artist)) }.filter { it.name.isNotBlank() }
-
-    private fun Artist.matches(song: Song): Boolean =
-        song.credits().any { if (id.isNotBlank()) it.id == id else it.name.equals(name, ignoreCase = true) }
 }

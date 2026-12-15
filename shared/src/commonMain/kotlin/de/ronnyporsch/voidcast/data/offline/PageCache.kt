@@ -27,6 +27,8 @@ private data class PageCacheFile(
     val artistSongs: Map<String, List<Song>> = emptyMap(),
     /** The YouTube Music artists of library artists, by artist name in lowercase. */
     val youTubeArtists: Map<String, Artist> = emptyMap(),
+    /** The music videos crediting artists, by artist name in lowercase. */
+    val artistVideos: Map<String, List<Song>> = emptyMap(),
 )
 
 /**
@@ -45,6 +47,7 @@ class PageCache(private val serverKey: () -> String) {
     suspend fun appearsOn(artistName: String): List<Album>? = read { appearsOn[artistName.lowercase()] }
     suspend fun artistSongs(artistName: String): List<Song>? = read { artistSongs[artistName.lowercase()] }
     suspend fun youTubeArtist(artistName: String): Artist? = read { youTubeArtists[artistName.lowercase()] }
+    suspend fun artistVideos(artistName: String): List<Song>? = read { artistVideos[artistName.lowercase()] }
 
     suspend fun putAlbum(album: Album) = update { copy(albums = albums.putRecent(album.id, album)) }
     suspend fun putArtistId(name: String, id: String) = update { copy(artistIds = artistIds.putRecent(name.lowercase(), id)) }
@@ -56,6 +59,8 @@ class PageCache(private val serverKey: () -> String) {
         update { copy(appearsOn = appearsOn.putRecent(artistName.lowercase(), albums)) }
     suspend fun putArtistSongs(artistName: String, songs: List<Song>) =
         update { copy(artistSongs = artistSongs.putRecent(artistName.lowercase(), songs)) }
+    suspend fun putArtistVideos(artistName: String, videos: List<Song>) =
+        update { copy(artistVideos = artistVideos.putRecent(artistName.lowercase(), videos)) }
 
     /** Remembers the YouTube Music artist named like the library artist [artistName], or that there is none. */
     suspend fun putYouTubeArtist(artistName: String, artist: Artist?) = update {
