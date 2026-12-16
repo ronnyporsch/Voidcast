@@ -5,6 +5,7 @@ import de.ronnyporsch.voidcast.data.dto.AlbumDto
 import de.ronnyporsch.voidcast.data.dto.ArtistDto
 import de.ronnyporsch.voidcast.data.dto.SongDto
 import de.ronnyporsch.voidcast.data.repository.collectAppearsOnAlbumIds
+import de.ronnyporsch.voidcast.data.youtube.ShazamShare
 import de.ronnyporsch.voidcast.data.youtube.YouTubeLink
 import de.ronnyporsch.voidcast.data.youtube.isYouTubeImageUrl
 import de.ronnyporsch.voidcast.domain.model.Album
@@ -355,6 +356,30 @@ class SharedCommonTest {
             listOf("[Rock: 2]", "Rock/80s", "Rock/Classics.Best", "Chill", "Party", ".hidden", "Vol."),
             playlists.toSidebarEntries(expandedFolders = setOf("Rock")).map(describe),
         )
+    }
+
+    @Test
+    fun songs_shared_from_shazam_are_recognized() {
+        val song = ShazamShare("Blinding Lights", "The Weeknd")
+        listOf(
+            "I used Shazam to discover Blinding Lights by The Weeknd. https://www.shazam.com/track/510823587/blinding-lights?referrer=share",
+            "I used Shazam to discover Blinding Lights by The Weeknd. https://shz.am/t510823587",
+            "Ich habe Blinding Lights von The Weeknd mit Shazam entdeckt. https://www.shazam.com/de-de/song/1488408568/blinding-lights",
+            "Ich habe mit Shazam „Blinding Lights“ von The Weeknd entdeckt: https://www.shazam.com/track/510823587",
+        ).forEach { assertEquals(song, ShazamShare.parse(it), it) }
+        assertEquals("The Weeknd Blinding Lights", song.query)
+        // The format of Shazam and the Pixel's Now Playing
+        val featuring = ShazamShare.parse(
+            "Young & Foolish (feat. charlieonnafriday) by Loud Luxury https://www.shazam.com/track/684105439/young-foolish-feat-charlieonnafriday?referrer=share"
+        )
+        assertEquals(ShazamShare("Young & Foolish (feat. charlieonnafriday)", "Loud Luxury"), featuring)
+        assertEquals("Young & Foolish", featuring?.libraryQuery)
+        assertEquals(
+            ShazamShare("Stand by Me", "Ben E. King"),
+            ShazamShare.parse("Stand by Me by Ben E. King https://www.shazam.com/track/1/stand-by-me?referrer=share"),
+        )
+        assertEquals(ShazamShare("blinding lights", null), ShazamShare.parse("https://www.shazam.com/song/1488408568/blinding-lights"))
+        listOf("blinding lights", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "I used Shazam").forEach { assertNull(ShazamShare.parse(it), it) }
     }
 
     @Test

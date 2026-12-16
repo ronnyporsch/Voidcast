@@ -3,6 +3,7 @@ package de.ronnyporsch.voidcast.ui.screen.search
 import androidx.lifecycle.viewModelScope
 import de.ronnyporsch.voidcast.data.offline.OfflineMusicRepository
 import de.ronnyporsch.voidcast.data.repository.SearchResults
+import de.ronnyporsch.voidcast.data.youtube.ShazamShare
 import de.ronnyporsch.voidcast.data.youtube.YouTubeLink
 import de.ronnyporsch.voidcast.data.youtube.YouTubeService
 import de.ronnyporsch.voidcast.domain.model.Artist
@@ -24,6 +25,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** How long the library search waits for the server before showing what the downloaded songs match. */
 private const val STORED_RESULTS_DELAY_MS = 1_000L
 
+/** How many YouTube Music songs a song shared from Shazam shows, to pick the right one from. */
+private const val SHAZAM_RESULTS = 5
+
 class SearchViewModel(
     private val repository: OfflineMusicRepository,
     private val youTube: YouTubeService,
@@ -31,17 +35,22 @@ class SearchViewModel(
 
     private var librarySearchJob: Job? = null
     private var youTubeSearchJob: Job? = null
+    /** The song last shared from Shazam, whose query replaced the shared text, see [performSearch]. */
+    private var shazamShare: ShazamShare? = null
 
     init {
         // Server-side YouTube support depends on the connected server
         viewModelScope.launch {
             youTube.capabilities.collect { capabilities ->
+                val becameAvailable = capabilities.available && !currentState.youTubeAvailable
                 setState {
                     copy(
                         youTubeAvailable = capabilities.available,
                         youTubeDownloadAvailable = capabilities.canDownload,
                     )
                 }
+                // A search before the server answered, e.g. a song shared from Shazam right at start, now also covers YouTube Music
+                if (becameAvailable && currentState.hasSearched && currentState.query.isNotBlank()) performSearch(currentState.query)
             }
         }
         viewModelScope.launch {
@@ -100,6 +109,14 @@ class SearchViewModel(
 
     private fun performSearch(query: String) {
         if (query.isBlank()) return
+        ShazamShare.parse(query)?.let { shazam ->
+            shazamShare = shazam
+            setState { copy(query = shazam.query) }
+            searchShazamSong(shazam)
+            return
+        }
+        shazamShare?.takeIf { it.query == query.trim() }?.let { return searchShazamSong(it) }
+        shazamShare = null
         val link = YouTubeLink.parse(query)
         if (link != null && currentState.youTubeAvailable) {
             openYouTubeLink(link)
@@ -122,6 +139,30 @@ class SearchViewModel(
                 .onFailure { setState { copy(playlists = matchingPlaylists, isLoading = false, isRefreshing = false, hasSearched = true) } }
         }
         if (currentState.youTubeAvailable) searchYouTube(query)
+    }
+
+    /**
+     * Shows whether the library has [shazam]'s song, and the best few YouTube Music matches to download it from:
+     * Shazam's title and artist can match several songs, e.g. live versions and remixes.
+     */
+    private fun searchShazamSong(shazam: ShazamShare) {
+        setState { copy(isLoading = true, isRefreshing = false) }
+        librarySearchJob?.cancel()
+        librarySearchJob = viewModelScope.launch {
+            // The library search matches names, which don't contain the artist
+            repository.search(shazam.libraryQuery)
+                .onSuccess { results ->
+                    val artist = shazam.artist
+                    val songs = if (artist == null) results.songs else results.songs.sortedByDescending { song ->
+                        song.artist.isNotEmpty() && (song.artist.contains(artist, ignoreCase = true) || artist.contains(song.artist, ignoreCase = true))
+                    }
+                    showResults(results.copy(songs = songs), emptyList())
+                }
+                .onFailure { showResults(repository.searchStored(shazam.libraryQuery), emptyList()) }
+        }
+        if (currentState.youTubeAvailable) {
+            loadYouTube { emptyList<Artist>() to youTube.searchSongs(shazam.query).take(SHAZAM_RESULTS) }
+        }
     }
 
     private fun List<Playlist>.matching(term: String) = filter { it.name.contains(term, ignoreCase = true) }

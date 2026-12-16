@@ -39,6 +39,7 @@ import coil3.network.ktor3.KtorNetworkFetcherFactory
 import de.ronnyporsch.voidcast.data.youtube.YouTubeService
 import de.ronnyporsch.voidcast.domain.model.*
 import de.ronnyporsch.voidcast.platform.GlobalShortcuts
+import de.ronnyporsch.voidcast.platform.SharedText
 import de.ronnyporsch.voidcast.platform.createHttpClient
 import de.ronnyporsch.voidcast.platform.installGlobalShortcutListener
 import de.ronnyporsch.voidcast.platform.rememberSystemFullscreen
@@ -402,6 +403,15 @@ fun App() {
         PendingYouTubeAdditionDialog(playlistEditor)
         val currentEntry by navigator.currentEntry.collectAsState()
         val currentScreen = currentEntry.screen
+        // Text shared from another app, e.g. a song from Shazam, is searched for once logged in
+        val sharedText by SharedText.pending.collectAsState()
+        val loggedOut = currentScreen is Screen.Login
+        LaunchedEffect(sharedText, loggedOut) {
+            if (sharedText == null || loggedOut) return@LaunchedEffect
+            val text = SharedText.take() ?: return@LaunchedEffect
+            searchViewModel.onEvent(SearchEvent.QueryChanged(text))
+            if (navigator.currentScreen.value !is Screen.Search) navigator.push(Screen.Search)
+        }
         // The visit of the library the sidebar opened with the keyboard: Up/Down replace it rather than each adding one
         // to the history
         var keyOpenedEntryId by remember { mutableStateOf<Long?>(null) }
