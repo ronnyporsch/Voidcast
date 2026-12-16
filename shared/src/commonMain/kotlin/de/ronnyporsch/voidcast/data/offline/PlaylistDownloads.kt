@@ -66,6 +66,10 @@ private data class DownloadedArtist(
     )
 }
 
+/** All songs of a server's library, downloaded as a whole. */
+@Serializable
+private data class DownloadedLibrary(val server: String, val songs: List<Song>)
+
 /** What is downloaded for the current server, for an overview. */
 data class OfflineContent(
     val playlists: List<Playlist> = emptyList(),
@@ -102,7 +106,7 @@ data class DownloadedCollections(
 }
 
 /**
- * Playlists, albums, artists and songs the user downloaded for offline playback. Their songs are downloaded in original quality
+ * Playlists, albums, artists, songs and the whole library the user downloaded for offline playback. Their songs are downloaded in original quality
  * into [files], along with their cover art; playlists, albums and artists are kept in sync with the server: songs added to them get downloaded, removed ones
  * deleted. A song's file stays as long as a downloaded playlist, album or artist contains it or it got downloaded on its own.
  */
@@ -128,6 +132,7 @@ class PlaylistDownloads(
     private var songEntries: List<DownloadedSong>? = null
     private var albumEntries: List<DownloadedAlbum>? = null
     private var artistEntries: List<DownloadedArtist>? = null
+    private var libraryEntries: List<DownloadedLibrary>? = null
     /** The single songs changed since [syncSongs]' job read them. */
     private var songsChanged = false
     private val jobs = mutableMapOf<String, Job>()
@@ -143,6 +148,10 @@ class PlaylistDownloads(
     private val _artistStatus = MutableStateFlow<Map<String, PlaylistDownloadStatus>>(emptyMap())
     /** The downloaded artists of the current server, by artist id. */
     val artistStatus: StateFlow<Map<String, PlaylistDownloadStatus>> = _artistStatus.asStateFlow()
+
+    private val _libraryStatus = MutableStateFlow<PlaylistDownloadStatus?>(null)
+    /** The download of the whole library of the current server; null if it isn't downloaded. */
+    val libraryStatus: StateFlow<PlaylistDownloadStatus?> = _libraryStatus.asStateFlow()
 
     private val _collections = MutableStateFlow(DownloadedCollections())
     /** The artists and albums of the current server that are downloaded completely. */
@@ -327,6 +336,33 @@ class PlaylistDownloads(
         }
     }
 
+    /**
+     * Downloads all songs of the current server's library and keeps them downloaded, also those added to it later.
+     * Songs removed from the library get deleted unless something else downloaded keeps them.
+     */
+    fun downloadLibrary() {
+        if (files == null) return
+        scope.launch {
+            val server = serverKey()
+            if (libraryEntry(server) == null) saveLibraries(loadLibraries() + DownloadedLibrary(server, emptyList()))
+            syncLibrary(server)
+        }
+        _requested.tryEmit(Unit)
+        tellIfDeferred()
+    }
+
+    fun removeLibrary() {
+        if (files == null) return
+        scope.launch {
+            val server = serverKey()
+            jobs.remove(libraryKey(server))?.cancelAndJoin()
+            val entry = libraryEntry(server) ?: return@launch
+            saveLibraries(loadLibraries() - entry)
+            deleteUnused(entry.songs)
+            publish()
+        }
+    }
+
     /** Downloads [songs] on their own and keeps them until [removeSongs]. */
     fun downloadSongs(songs: List<Song>) {
         if (files == null || songs.isEmpty()) return
@@ -382,6 +418,7 @@ class PlaylistDownloads(
         load().filter { it.server == server }.forEach { sync(server, it.playlist.id) }
         loadAlbums().filter { it.server == server }.forEach { syncAlbum(server, it.albumId) }
         loadArtists().filter { it.server == server }.forEach { syncArtist(server, it.artistId) }
+        if (libraryEntry(server) != null) syncLibrary(server)
         syncSongs(server)
     }
 
@@ -435,7 +472,8 @@ class PlaylistDownloads(
         (loadSongs().filter { it.server == server }.map { it.song } +
             load().filter { it.server == server }.flatMap { it.playlist.songs } +
             loadAlbums().filter { it.server == server }.flatMap { it.songs } +
-            loadArtists().filter { it.server == server }.flatMap { it.songs })
+            loadArtists().filter { it.server == server }.flatMap { it.songs } +
+            libraryEntry(server)?.songs.orEmpty())
             .distinctBy { it.id }
             .filter { files.isDownloaded(it.id) }
     }
@@ -529,6 +567,33 @@ class PlaylistDownloads(
         publish()
     }
 
+    private suspend fun syncLibrary(server: String) {
+        val files = files ?: return
+        val key = libraryKey(server)
+        if (jobs[key]?.isActive == true) return
+        jobs[key] = scope.launch {
+            // Offline the stored song list is downloaded as far as possible
+            repository.getAllSongs().onSuccess { songs ->
+                val fresh = songs.distinctBy { it.id }
+                val entry = libraryEntry(server) ?: return@launch
+                if (serverKey() != server) return@launch
+                saveLibraries(loadLibraries().map { if (it == entry) entry.copy(songs = fresh) else it })
+                val freshIds = fresh.mapTo(mutableSetOf()) { it.id }
+                deleteUnused(entry.songs.filterNot { it.id in freshIds })
+            }
+            publish()
+            downloadMissing(files, server, libraryEntry(server)?.songs.orEmpty())
+        }.also { job ->
+            job.invokeOnCompletion {
+                scope.launch {
+                    if (jobs[key] === job) jobs.remove(key)
+                    publish()
+                }
+            }
+        }
+        publish()
+    }
+
     /** Downloads the missing files of the songs downloaded on their own. */
     private fun syncSongs(server: String) {
         val files = files ?: return
@@ -593,13 +658,13 @@ class PlaylistDownloads(
     }
 
     /**
-     * Deletes the files of [songs] and the covers of them and [coverArtIds] that no downloaded playlist, album or
-     * artist nor a single download (of any server) needs anymore.
+     * Deletes the files of [songs] and the covers of them and [coverArtIds] that no downloaded playlist, album,
+     * artist or library nor a single download (of any server) needs anymore.
      */
     private suspend fun deleteUnused(songs: Collection<Song>, coverArtIds: Collection<String?> = emptyList()) {
         val files = files ?: return
         val usedSongs = load().flatMap { it.playlist.songs } + loadAlbums().flatMap { it.songs } +
-            loadArtists().flatMap { it.songs } + loadSongs().map { it.song }
+            loadArtists().flatMap { it.songs } + loadSongs().map { it.song } + loadLibraries().flatMap { it.songs }
         val usedIds = usedSongs.mapTo(mutableSetOf()) { it.id }
         songs.map { it.id }.distinct().filterNot { it in usedIds }.forEach { files.delete(it) }
         val usedCovers = (usedSongs.map { it.coverArtId } + load().map { it.playlist.coverArtId } + loadAlbums().map { it.coverArtId } +
@@ -636,7 +701,9 @@ class PlaylistDownloads(
         val singleSongs = loadSongs().filter { it.server == server }
         val albums = loadAlbums().filter { it.server == server }
         val artists = loadArtists().filter { it.server == server }
-        val collectionSongs = entries.flatMap { it.playlist.songs } + albums.flatMap { it.songs } + artists.flatMap { it.songs }
+        val library = libraryEntry(server)
+        val collectionSongs = entries.flatMap { it.playlist.songs } + albums.flatMap { it.songs } + artists.flatMap { it.songs } +
+            library?.songs.orEmpty()
         _singleSongIds.value = singleSongs.mapTo(mutableSetOf()) { it.song.id }
         // Every song below is one of these, so the file store is asked once per song
         val downloadedIds = (collectionSongs + singleSongs.map { it.song })
@@ -645,6 +712,7 @@ class PlaylistDownloads(
         val pending = entries.filter { jobs[key(server, it.playlist.id)]?.isActive == true }.flatMap { it.playlist.songs } +
             albums.filter { jobs[albumKey(server, it.albumId)]?.isActive == true }.flatMap { it.songs } +
             artists.filter { jobs[artistKey(server, it.artistId)]?.isActive == true }.flatMap { it.songs } +
+            (if (jobs[libraryKey(server)]?.isActive == true) library?.songs.orEmpty() else emptyList()) +
             (if (jobs[songsKey(server)]?.isActive == true) singleSongs.map { it.song } else emptyList())
         _downloadingSongIds.value = transferring.toSet()
         _queuedSongIds.value = pending.mapNotNullTo(mutableSetOf()) { song ->
@@ -691,6 +759,16 @@ class PlaylistDownloads(
                 // Until the songs got fetched there is nothing to count
                 isRunning = jobs[artistKey(server, entry.artistId)]?.isActive == true &&
                     (entry.songs.isEmpty() || downloaded < entry.songs.size),
+            )
+        }
+        _libraryStatus.value = library?.let { entry ->
+            val songs = entry.songs.distinctBy { it.id }
+            val downloaded = songs.count { it.id in downloadedIds }
+            PlaylistDownloadStatus(
+                downloadedSongs = downloaded,
+                totalSongs = songs.size,
+                // Until the songs got fetched there is nothing to count
+                isRunning = jobs[libraryKey(server)]?.isActive == true && (songs.isEmpty() || downloaded < songs.size),
             )
         }
         _collections.value = DownloadedCollections(
@@ -753,12 +831,27 @@ class PlaylistDownloads(
         writeAppFile(ARTISTS_FILE_NAME, offlineJson.encodeToString(new))
     }
 
+    private suspend fun libraryEntry(server: String): DownloadedLibrary? = loadLibraries().firstOrNull { it.server == server }
+
+    private suspend fun loadLibraries(): List<DownloadedLibrary> = libraryEntries ?: (
+        readAppFile(LIBRARY_FILE_NAME)?.let {
+            runCatching { offlineJson.decodeFromString<List<DownloadedLibrary>>(it) }.getOrNull()
+        } ?: emptyList()
+    ).also { libraryEntries = it }
+
+    private suspend fun saveLibraries(new: List<DownloadedLibrary>) {
+        libraryEntries = new
+        writeAppFile(LIBRARY_FILE_NAME, offlineJson.encodeToString(new))
+    }
+
     private fun key(server: String, playlistId: String) = "$server\n$playlistId"
 
     /** Key of the job syncing [albumId]; the prefix keeps it apart from playlists with the same id. */
     private fun albumKey(server: String, albumId: String) = key(server, "album:$albumId")
 
     private fun artistKey(server: String, artistId: String) = key(server, "artist:$artistId")
+
+    private fun libraryKey(server: String) = key(server, "library:")
 
     /** Key of the job downloading the single songs; playlist ids aren't empty, so it can't collide with [key]. */
     private fun songsKey(server: String) = key(server, "")
@@ -768,6 +861,7 @@ class PlaylistDownloads(
         const val SONGS_FILE_NAME = "downloaded-songs.json"
         const val ALBUMS_FILE_NAME = "downloaded-albums.json"
         const val ARTISTS_FILE_NAME = "downloaded-artists.json"
+        const val LIBRARY_FILE_NAME = "downloaded-library.json"
         const val SYNC_INTERVAL = 15 * 60 * 1000L
         /** How often a running download publishes everything at most, see [publishTransfer]. */
         val PUBLISH_INTERVAL = 1.seconds

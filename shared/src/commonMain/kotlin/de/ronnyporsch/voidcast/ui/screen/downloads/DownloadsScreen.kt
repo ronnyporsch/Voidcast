@@ -9,8 +9,10 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -151,6 +153,7 @@ private fun DeviceDownloadsList(
     val playlistStatus by downloads.status.collectAsState()
     val albumStatus by downloads.albumStatus.collectAsState()
     val artistStatus by downloads.artistStatus.collectAsState()
+    val libraryStatus by downloads.libraryStatus.collectAsState()
     val listState = rememberLazyListState()
     RememberScrollPosition(listState, "deviceDownloads")
     val songs = content.songs
@@ -162,7 +165,7 @@ private fun DeviceDownloadsList(
                 Header(
                     title = "On this device",
                     subtitle = if (songs.isEmpty() && content.playlists.isEmpty() && content.albums.isEmpty() && content.artists.isEmpty()) {
-                        "Download playlists, artists, albums or songs to listen to them offline"
+                        "Download playlists, artists, albums, songs or the entire library to listen to them offline"
                     } else {
                         listOfNotNull(
                             "${songs.size} song${if (songs.size != 1) "s" else ""}",
@@ -170,6 +173,10 @@ private fun DeviceDownloadsList(
                         ).joinToString(" • ")
                     },
                 )
+            }
+
+            item(key = "library") {
+                LibraryDownloadRow(libraryStatus, onDownload = downloads::downloadLibrary, onRemove = downloads::removeLibrary)
             }
 
             if (content.playlists.isNotEmpty()) {
@@ -234,6 +241,76 @@ private fun DeviceDownloadsList(
             }
         }
         VerticalScrollbar(Modifier.align(Alignment.CenterEnd).fillMaxHeight(), listState)
+    }
+}
+
+/**
+ * Downloads the whole library and keeps it downloaded, or shows how far it got. Asks first, as a library can be far
+ * larger than the device's storage.
+ */
+@Composable
+private fun LibraryDownloadRow(status: PlaylistDownloadStatus?, onDownload: () -> Unit, onRemove: () -> Unit) {
+    var confirmDownload by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = SpotifyLightGray)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Entire library", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = when {
+                    status == null -> "Download all songs of the library, also those added later"
+                    status.isRunning && status.totalSongs == 0 -> "Fetching the songs of the library"
+                    else -> "${status.downloadedSongs} of ${status.totalSongs} songs"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        PlaylistDownloadButton(
+            playlistName = "Library",
+            status = status,
+            // Retrying needs no confirmation, that was given when it started
+            onDownload = { if (status == null) confirmDownload = true else onDownload() },
+            onRemove = onRemove,
+            kind = "library",
+        )
+    }
+
+    if (confirmDownload) {
+        AlertDialog(
+            onDismissRequest = { confirmDownload = false },
+            title = { Text("Download entire library?") },
+            text = {
+                Text(
+                    "All songs of the library will be downloaded to this device in their original quality, which may " +
+                        "take a lot of storage. Songs added to the library later get downloaded too."
+                )
+            },
+            confirmButton = {
+                OutlinedButton(
+                    onClick = {
+                        confirmDownload = false
+                        onDownload()
+                    },
+                    shape = RoundedCornerShape(0.dp),
+                ) {
+                    Text("Download", color = AccentColor)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDownload = false }) { Text("Cancel") }
+            },
+        )
     }
 }
 
