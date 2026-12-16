@@ -69,7 +69,30 @@ fun <T> KeyboardSelection(
     topInset: Dp = 0.dp,
     area: KeyboardArea = KeyboardArea.Main,
     onPlay: ((index: Int, item: T) -> Unit)? = null,
-) = KeyboardSelection(items, id, isSelected, onChange, key, rememberRevealer(state, topInset), area, onPlay)
+) {
+    val revealer = rememberRevealer(state, topInset)
+    KeyboardSelection(items, id, isSelected, onChange, key, { revealer }, area, onPlay)
+}
+
+/**
+ * See [KeyboardSelection]; for [items] spread over lists side by side, e.g. columns. [listIndex] tells which of the
+ * [states] holds the item at an index; the item keeps the key [key] gives it there.
+ */
+@Composable
+fun <T> KeyboardSelection(
+    items: List<T>,
+    id: (T) -> String,
+    isSelected: (String) -> Boolean,
+    onChange: (Set<String>) -> Unit,
+    key: (index: Int, item: T) -> Any,
+    states: List<LazyListState>,
+    listIndex: (index: Int) -> Int,
+    area: KeyboardArea = KeyboardArea.Main,
+    onPlay: ((index: Int, item: T) -> Unit)? = null,
+) {
+    val revealers = states.map { state -> androidx.compose.runtime.key(state) { rememberRevealer(state, 0.dp) } }
+    KeyboardSelection(items, id, isSelected, onChange, key, { revealers[listIndex(it).coerceIn(revealers.indices)] }, area, onPlay)
+}
 
 /** See [KeyboardSelection]; for songs that span whole rows of a grid. */
 @Composable
@@ -83,7 +106,10 @@ fun <T> KeyboardSelection(
     topInset: Dp = 0.dp,
     area: KeyboardArea = KeyboardArea.Main,
     onPlay: ((index: Int, item: T) -> Unit)? = null,
-) = KeyboardSelection(items, id, isSelected, onChange, key, rememberRevealer(state, topInset), area, onPlay)
+) {
+    val revealer = rememberRevealer(state, topInset)
+    KeyboardSelection(items, id, isSelected, onChange, key, { revealer }, area, onPlay)
+}
 
 /** See [KeyboardSelection]; for the items of a [TouchSelection]. */
 @Composable
@@ -140,10 +166,12 @@ private fun <T> KeyboardSelection(
     isSelected: (String) -> Boolean,
     onChange: (Set<String>) -> Unit,
     key: (index: Int, item: T) -> Any,
-    revealer: Revealer,
+    /** The revealer of the list that holds the item at an index. */
+    revealer: (Int) -> Revealer,
     area: KeyboardArea,
     onPlay: ((Int, T) -> Unit)?,
 ) {
+    val currentRevealer by rememberUpdatedState(revealer)
     val currentItems by rememberUpdatedState(items)
     val currentId by rememberUpdatedState(id)
     val currentIsSelected by rememberUpdatedState(isSelected)
@@ -160,7 +188,7 @@ private fun <T> KeyboardSelection(
             if (index != null) currentOnPlay?.invoke(index, items[index])
         }
     }
-    LaunchedEffect(revealer, area) {
+    LaunchedEffect(area) {
         GlobalShortcuts.listMoves(area).collect { move ->
             val items = currentItems
             if (items.isEmpty()) return@collect
@@ -181,7 +209,7 @@ private fun <T> KeyboardSelection(
             cursor.index = target
             cursor.selection = selection
             currentOnChange(selection)
-            revealer.reveal(items, target, currentKey)
+            currentRevealer(target).reveal(items, target, currentKey)
         }
     }
 }
