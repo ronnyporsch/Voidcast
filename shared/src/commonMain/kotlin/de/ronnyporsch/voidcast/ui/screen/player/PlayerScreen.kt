@@ -246,6 +246,7 @@ fun PlayerScreen(
                         onClick = song?.albumId?.takeIf { it.isNotBlank() }?.let { { onAlbumClick(it) } },
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 2,
                     )
                 }
 

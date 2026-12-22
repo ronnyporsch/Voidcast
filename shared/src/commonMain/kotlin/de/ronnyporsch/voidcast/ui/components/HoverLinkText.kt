@@ -23,6 +23,7 @@ fun HoverLinkText(
     modifier: Modifier = Modifier,
     style: TextStyle = LocalTextStyle.current,
     fontWeight: FontWeight? = null,
+    maxLines: Int = 1,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
@@ -31,7 +32,7 @@ fun HoverLinkText(
         style = style,
         fontWeight = fontWeight,
         textDecoration = if (onClick != null && isHovered) TextDecoration.Underline else null,
-        maxLines = 1,
+        maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
         modifier = if (onClick != null) {
             modifier
