@@ -58,7 +58,11 @@ jobs:
           case "${{ matrix.name }}" in
             linux|windows)
               find desktopApp/build/compose/binaries/main -type f \
-                \( -name '*.deb' -o -name '*.rpm' -o -name '*.msi' \) -exec cp {} dist/ \;
+                \( -name '*.deb' -o -name '*.rpm' -o -name '*.msi' \) -print0 |
+                while IFS= read -r -d '' f; do
+                  name="$(basename "$f")"
+                  cp "$f" "dist/${name#de.ronnyporsch.}"
+                done
               ;;
             android)
               cp androidApp/build/outputs/apk/release/androidApp-release.apk "dist/voidcast-$version.apk"
