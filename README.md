@@ -47,20 +47,46 @@ A music player for **Jellyfin** servers that brings **YouTube Music** right next
 
 ## Requirements
 
-- A **Jellyfin** server (version 12.2 or newer).
-- The **Voidcast Jellyfin plugin** on that server for everything YouTube Music related.
+- A **Jellyfin** server (version 12.2 or newer)
+- (Optional): YouTube Music or YouTube Premium subscription for higher audio quality
 
-To install the plugin, add this repository in Jellyfin under *Dashboard → Plugins → Repositories*:
+## Installation
+
+Voidcast consists of two components: A client that you interact with to listen to music and a plugin that is set-and-forget. The plugin is necessary for anything YouTube Music related. Without it, Voidcast only works as a regular Jellyfin music player.
+
+### Install the Jellyfin plugin
+Add this repository in Jellyfin under *Dashboard → Plugins → Repositories*:
 
 ```
 https://raw.githubusercontent.com/ronnyporsch/Voidcast/plugin-repository/manifest.json
 ```
 
-Then install *Voidcast* from the catalog and restart Jellyfin. The [plugin README](./jellyfin-plugin/README.md) explains the settings, for example how to sign in to YouTube.
+Then install *Voidcast* from the catalog and restart Jellyfin
 
-Without the plugin, Voidcast works as a regular Jellyfin music player.
+#### Signing in to YouTube (optional)
 
-## Installing the app
+**Why:** Without signing in, the plugin only gets the audio formats YouTube offers to everyone. Signed in with a YouTube Music or YouTube Premium account, higher bitrates are offered where available.
+
+**How:** The plugin signs in with your browser's YouTube cookies:
+
+1. Sign in to [music.youtube.com](https://music.youtube.com) in a browser and export the cookies as a `cookies.txt` file in Netscape format (see the [yt-dlp wiki](https://github.com/yt-dlp/yt-dlp/wiki/Extractors/#exporting-youtube-cookies)).
+2. Put the file on the Jellyfin server and enter its path under *Dashboard → Plugins → Voidcast → Cookies file*.
+
+If Jellyfin runs in Docker, mount the file into the container as described in the [plugin README](./jellyfin-plugin/README.md#cookies-file-with-docker).
+
+> [!CAUTION]
+> Treat the cookies file like a password: it gives access to your Google account.
+
+### Install the Client
+
+Download and install the [latest release](https://github.com/ronnyporsch/Voidcast/releases/latest) for your platform: 
+- Android: [voidcast.apk](https://github.com/ronnyporsch/Voidcast/releases/latest/download/voidcast.apk)
+- Debian/Ubuntu/Mint: [voidcast.deb](https://github.com/ronnyporsch/Voidcast/releases/latest/download/voidcast.deb)
+- Fedora/openSUSE/RHEL: [voidcast.rpm](https://github.com/ronnyporsch/Voidcast/releases/latest/download/voidcast.rpm)
+- Windows: [voidcast.msi](https://github.com/ronnyporsch/Voidcast/releases/latest/download/voidcast.msi)
+
+
+## Build it yourself
 
 ### Arch Linux
 
@@ -68,18 +94,14 @@ Without the plugin, Voidcast works as a regular Jellyfin music player.
 cd packaging/arch && makepkg -si
 ```
 
-This adds Voidcast to the application menu and a `voidcast` command.
-
-### Windows, macOS and other Linux systems
-
-Build an installer on the system it is meant for:
+### Other Linux systems, Windows and macOS
 
 - Linux (Debian/Ubuntu/Mint): `./gradlew :desktopApp:packageDeb`
 - Linux (Fedora/OpenSUSE/RHEL): `./gradlew :desktopApp:packageRpm`
 - Windows: `./gradlew :desktopApp:packageMsi`
 - macOS: `./gradlew :desktopApp:packageDmg`
 
-The installer ends up in `desktopApp/build/compose/`. The Desktop version requires [VLC 3](https://www.videolan.org/) to be installed.
+The installer ends up in `desktopApp/build/compose/`. The Desktop version requires [VLC Player](https://www.videolan.org/) to be installed.
 
 ### Android
 

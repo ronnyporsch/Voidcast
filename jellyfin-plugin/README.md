@@ -86,8 +86,8 @@ Keep yt-dlp up to date (the bundled one updates itself), YouTube changes regular
 
 ### Cookies file with Docker
 
-Export the YouTube cookies in Netscape format (e.g. with a "cookies.txt" browser extension while signed in to
-music.youtube.com), mount the file and set *Cookies file* to the mount point:
+- Export the YouTube cookies in Netscape format from a browser while signed into YouTube Music (Detailed instructions can be found in the [yt-dlp wiki](https://github.com/yt-dlp/yt-dlp/wiki/Extractors/#exporting-youtube-cookies))
+- Mount the file and set *Cookies file* to the mount point:
 
 ```yaml
 services:
@@ -99,22 +99,6 @@ services:
 The file must exist before the container starts, otherwise Docker creates an empty directory in its place. yt-dlp
 writes cookies back to the file it's given, so the plugin passes it a copy in Jellyfin's cache folder (refreshed when
 the original changes) and the mount can stay read-only.
-
-### Firefox cookies with Docker
-
-The official Jellyfin image contains no browser, so mount the Firefox profile folder (read-only is enough, yt-dlp
-copies the cookie database) and set *Browser profile* to the mount point:
-
-```yaml
-services:
-  jellyfin:
-    volumes:
-      # Firefox keeps profiles in ~/.mozilla/firefox or (newer versions) ~/.config/mozilla/firefox
-      - ~/.config/mozilla/firefox:/firefox:ro
-```
-
-yt-dlp uses the most recently used profile below that folder. If the cookies can't be read, the plugin downloads
-without signing in and shows a warning in the Voidcast settings.
 
 ## API
 
