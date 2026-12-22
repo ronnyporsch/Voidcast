@@ -33,6 +33,10 @@ interface MusicRepository {
     suspend fun getAlbums(): Result<List<Album>>
     /** Every song of the library. */
     suspend fun getAllSongs(): Result<List<Song>>
+    /** Like [getAllSongs], but with each song's [Song.size] as far as the server tells it, which may take longer. */
+    suspend fun getAllSongsWithSize(): Result<List<Song>> = getAllSongs()
+    /** The size in bytes of every song of the library, by song id; null where the server doesn't tell. */
+    suspend fun getSongSizes(): Result<Map<String, Long?>> = getAllSongsWithSize().map { songs -> songs.associate { it.id to it.size } }
     /** Up to [count] songs of the library picked at random, with little more than what they are to be played with. */
     suspend fun getRandomSongs(count: Int): Result<List<Song>>
     suspend fun getGenres(): Result<List<Genre>>

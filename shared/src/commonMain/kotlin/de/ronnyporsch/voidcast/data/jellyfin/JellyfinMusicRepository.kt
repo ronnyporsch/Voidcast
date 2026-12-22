@@ -62,6 +62,23 @@ class JellyfinMusicRepository(
 
     override suspend fun getAllSongs(): Result<List<Song>> = runCatching { songs("sortBy" to "SortName") }
 
+    // Without the MediaStreams field, which the media sources have as well: that would make the response a lot bigger
+    override suspend fun getAllSongsWithSize(): Result<List<Song>> =
+        runCatching { songs("sortBy" to "SortName", "fields" to "Genres,DateCreated,MediaSources") }
+
+    override suspend fun getSongSizes(): Result<Map<String, Long?>> = runCatching {
+        // Only what the sizes need, also no image data
+        api.getItems(
+            mapOf(
+                "includeItemTypes" to "Audio",
+                "recursive" to true,
+                "fields" to "MediaSources",
+                "enableUserData" to false,
+                "enableImages" to false,
+            )
+        ).items.associate { it.id to it.mediaSources.firstOrNull()?.size }
+    }
+
     override suspend fun getRandomSongs(count: Int): Result<List<Song>> = runCatching {
         api.getItems(
             mapOf(
@@ -431,33 +448,37 @@ private fun BaseItemDto.toAlbum() = Album(
     dateAdded = dateCreated,
 )
 
-internal fun BaseItemDto.toSong() = Song(
-    id = id,
-    title = name,
-    artist = artistItems.joinToString(", ") { it.name }.ifBlank { albumArtist.orEmpty() },
-    artistId = artistItems.firstOrNull()?.id.orEmpty(),
-    artists = artistItems.map { it.toArtist() },
-    album = album.orEmpty(),
-    albumId = albumId.orEmpty(),
-    // Songs usually only have the album's cover
-    coverArtId = when {
-        "Primary" in imageTags -> primaryCoverArtId()
-        albumPrimaryImageTag != null && albumId != null -> coverArtId(albumId, albumPrimaryImageTag)
-        else -> null
-    },
-    duration = ticksToSeconds(),
-    track = indexNumber,
-    discNumber = parentIndexNumber,
-    year = productionYear,
-    genre = genres.firstOrNull(),
-    bitRate = mediaStreams.firstOrNull { it.type == "Audio" }?.bitRate?.let { (it + 500) / 1000 },
-    codec = mediaStreams.firstOrNull { it.type == "Audio" }?.codec?.let(::codecDisplayName),
-    size = mediaSources.firstOrNull()?.size,
-    isVideo = type == "MusicVideo",
-    dateAdded = dateCreated,
-    trackGain = normalizationGain,
-    albumGain = albumNormalizationGain,
-)
+internal fun BaseItemDto.toSong(): Song {
+    // Requests with just the MediaSources field have the streams only in there
+    val audioStream = mediaStreams.ifEmpty { mediaSources.firstOrNull()?.mediaStreams.orEmpty() }.firstOrNull { it.type == "Audio" }
+    return Song(
+        id = id,
+        title = name,
+        artist = artistItems.joinToString(", ") { it.name }.ifBlank { albumArtist.orEmpty() },
+        artistId = artistItems.firstOrNull()?.id.orEmpty(),
+        artists = artistItems.map { it.toArtist() },
+        album = album.orEmpty(),
+        albumId = albumId.orEmpty(),
+        // Songs usually only have the album's cover
+        coverArtId = when {
+            "Primary" in imageTags -> primaryCoverArtId()
+            albumPrimaryImageTag != null && albumId != null -> coverArtId(albumId, albumPrimaryImageTag)
+            else -> null
+        },
+        duration = ticksToSeconds(),
+        track = indexNumber,
+        discNumber = parentIndexNumber,
+        year = productionYear,
+        genre = genres.firstOrNull(),
+        bitRate = audioStream?.bitRate?.let { (it + 500) / 1000 },
+        codec = audioStream?.codec?.let(::codecDisplayName),
+        size = mediaSources.firstOrNull()?.size,
+        isVideo = type == "MusicVideo",
+        dateAdded = dateCreated,
+        trackGain = normalizationGain,
+        albumGain = albumNormalizationGain,
+    )
+}
 
 private fun BaseItemDto.toPlaylist() = Playlist(
     id = id,

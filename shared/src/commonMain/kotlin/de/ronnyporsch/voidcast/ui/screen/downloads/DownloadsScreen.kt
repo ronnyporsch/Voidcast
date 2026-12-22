@@ -11,16 +11,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.ronnyporsch.voidcast.data.offline.DownloadSize
 import de.ronnyporsch.voidcast.data.offline.PlaylistDownloadStatus
 import de.ronnyporsch.voidcast.data.offline.PlaylistDownloads
 import de.ronnyporsch.voidcast.data.youtube.DownloadStatus
@@ -154,6 +157,10 @@ private fun DeviceDownloadsList(
     val albumStatus by downloads.albumStatus.collectAsState()
     val artistStatus by downloads.artistStatus.collectAsState()
     val libraryStatus by downloads.libraryStatus.collectAsState()
+    val allPlaylistsStatus by downloads.allPlaylistsStatus.collectAsState()
+    val librarySize by downloads.librarySize.collectAsState()
+    val allPlaylistsSize by downloads.allPlaylistsSize.collectAsState()
+    LaunchedEffect(downloads) { downloads.loadSizes() }
     val listState = rememberLazyListState()
     RememberScrollPosition(listState, "deviceDownloads")
     val songs = content.songs
@@ -176,7 +183,16 @@ private fun DeviceDownloadsList(
             }
 
             item(key = "library") {
-                LibraryDownloadRow(libraryStatus, onDownload = downloads::downloadLibrary, onRemove = downloads::removeLibrary)
+                LibraryDownloadRow(libraryStatus, librarySize, onDownload = downloads::downloadLibrary, onRemove = downloads::removeLibrary)
+            }
+
+            item(key = "allPlaylists") {
+                AllPlaylistsDownloadRow(
+                    allPlaylistsStatus,
+                    allPlaylistsSize,
+                    onDownload = downloads::downloadAllPlaylists,
+                    onRemove = downloads::removeAllPlaylists,
+                )
             }
 
             if (content.playlists.isNotEmpty()) {
@@ -244,12 +260,65 @@ private fun DeviceDownloadsList(
     }
 }
 
-/**
- * Downloads the whole library and keeps it downloaded, or shows how far it got. Asks first, as a library can be far
- * larger than the device's storage.
- */
+/** Downloads the whole library and keeps it downloaded, also songs added later, or shows how far it got. */
 @Composable
-private fun LibraryDownloadRow(status: PlaylistDownloadStatus?, onDownload: () -> Unit, onRemove: () -> Unit) {
+private fun LibraryDownloadRow(status: PlaylistDownloadStatus?, size: DownloadSize?, onDownload: () -> Unit, onRemove: () -> Unit) {
+    WholeDownloadRow(
+        title = "Entire library",
+        icon = Icons.Default.LibraryMusic,
+        size = size,
+        fetchingText = "Fetching the songs of the library",
+        status = status,
+        removeName = "Library",
+        kind = "library",
+        stayNote = "The library stays on the server.",
+        confirmTitle = "Download entire library?",
+        onDownload = onDownload,
+        onRemove = onRemove,
+    )
+}
+
+/** Downloads all playlists and keeps them downloaded, also those created later, or shows how far it got. */
+@Composable
+private fun AllPlaylistsDownloadRow(status: PlaylistDownloadStatus?, size: DownloadSize?, onDownload: () -> Unit, onRemove: () -> Unit) {
+    WholeDownloadRow(
+        title = "All playlists",
+        icon = Icons.AutoMirrored.Filled.QueueMusic,
+        size = size,
+        fetchingText = "Fetching the playlists",
+        status = status,
+        removeName = "All playlists",
+        kind = "playlists",
+        stayNote = "The playlists stay on the server.",
+        confirmTitle = "Download all playlists?",
+        onDownload = onDownload,
+        onRemove = onRemove,
+    )
+}
+
+private fun songCount(count: Int) = "$count song${if (count != 1) "s" else ""}"
+
+/** E.g. "12 songs • 84.3 MB", without the size if the server doesn't tell it. */
+private fun DownloadSize.format() =
+    listOfNotNull(songCount(songCount), bytes.takeIf { it > 0 }?.formatFileSize()).joinToString(" • ")
+
+/** Something downloaded as a whole, such as the library, with how far it got; asks before downloading it. */
+@Composable
+private fun WholeDownloadRow(
+    title: String,
+    icon: ImageVector,
+    /** How big it is, shown before downloading it; null while unknown. */
+    size: DownloadSize?,
+    /** Shown while what to download isn't known yet. */
+    fetchingText: String,
+    status: PlaylistDownloadStatus?,
+    removeName: String,
+    kind: String,
+    stayNote: String,
+    confirmTitle: String,
+    onDownload: () -> Unit,
+    onRemove: () -> Unit,
+) {
     var confirmDownload by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -259,43 +328,45 @@ private fun LibraryDownloadRow(status: PlaylistDownloadStatus?, onDownload: () -
             modifier = Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = SpotifyLightGray)
+            Icon(icon, contentDescription = null, tint = SpotifyLightGray)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text("Entire library", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                text = when {
-                    status == null -> "Download all songs of the library, also those added later"
-                    status.isRunning && status.totalSongs == 0 -> "Fetching the songs of the library"
-                    else -> "${status.downloadedSongs} of ${status.totalSongs} songs"
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val detail = when {
+                status == null -> size?.format()
+                status.isRunning && status.totalSongs == 0 -> fetchingText
+                else -> listOfNotNull(
+                    "${status.downloadedSongs} of ${songCount(status.totalSongs)}",
+                    status.totalBytes.takeIf { it > 0 }?.formatFileSize(),
+                ).joinToString(" • ")
+            }
+            if (detail != null) {
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         PlaylistDownloadButton(
-            playlistName = "Library",
+            playlistName = removeName,
             status = status,
             // Retrying needs no confirmation, that was given when it started
             onDownload = { if (status == null) confirmDownload = true else onDownload() },
             onRemove = onRemove,
-            kind = "library",
+            kind = kind,
+            stayNote = stayNote,
         )
     }
 
     if (confirmDownload) {
         AlertDialog(
             onDismissRequest = { confirmDownload = false },
-            title = { Text("Download entire library?") },
-            text = {
-                Text(
-                    "All songs of the library will be downloaded to this device in their original quality, which may " +
-                        "take a lot of storage. Songs added to the library later get downloaded too."
-                )
-            },
+            title = { Text(confirmTitle) },
+            text = size?.let { { Text(it.format()) } },
             confirmButton = {
                 OutlinedButton(
                     onClick = {

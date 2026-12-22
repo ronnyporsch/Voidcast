@@ -141,6 +141,11 @@ class OfflineMusicRepository(
     override suspend fun getAllSongs(): Result<List<Song>> =
         server.getAllSongs().recoverOffline { library().songs.ifEmpty { null } }
 
+    override suspend fun getAllSongsWithSize(): Result<List<Song>> =
+        server.getAllSongsWithSize().recoverOffline { library().songs.ifEmpty { null } }
+
+    override suspend fun getSongSizes(): Result<Map<String, Long?>> = server.getSongSizes()
+
     override suspend fun getGenres(): Result<List<Genre>> =
         server.getGenres().recoverOffline { library().genres.ifEmpty { null } }
 

@@ -27,6 +27,8 @@ fun PlaylistDownloadButton(
     modifier: Modifier = Modifier,
     /** What is downloaded, for the texts. */
     kind: String = "playlist",
+    /** Tells that removing the download leaves what got downloaded on the server. */
+    stayNote: String = "The $kind stays on the server.",
 ) {
     var showDialog by remember { mutableStateOf(false) }
 
@@ -78,7 +80,7 @@ fun PlaylistDownloadButton(
                             append("${status.downloadedSongs} of ${status.totalSongs} songs of \"$playlistName\" are downloaded. ")
                         }
                         append("The downloaded songs of \"$playlistName\" will be deleted from this device. ")
-                        append("The $kind stays on the server.")
+                        append(stayNote)
                     }
                 )
             },

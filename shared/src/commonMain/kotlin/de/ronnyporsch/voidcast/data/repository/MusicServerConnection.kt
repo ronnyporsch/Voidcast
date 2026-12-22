@@ -225,6 +225,8 @@ class MusicServerConnection(private val settingsHolder: SettingsHolder) {
         override suspend fun getAlbum(albumId: String) = active.getAlbum(albumId)
         override suspend fun getAlbums() = active.getAlbums()
         override suspend fun getAllSongs() = active.getAllSongs()
+        override suspend fun getAllSongsWithSize() = active.getAllSongsWithSize()
+        override suspend fun getSongSizes() = active.getSongSizes()
         override suspend fun getRandomSongs(count: Int) = active.getRandomSongs(count)
         override suspend fun getGenres() = active.getGenres()
         override suspend fun getGenreSongs(genre: Genre) = active.getGenreSongs(genre)

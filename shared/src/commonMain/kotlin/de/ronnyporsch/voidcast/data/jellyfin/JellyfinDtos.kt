@@ -80,6 +80,8 @@ data class BaseItemDto(
 data class MediaSourceDto(
     /** In bytes. */
     @SerialName("Size") val size: Long? = null,
+    /** The same as [BaseItemDto]'s, which only come with the MediaStreams field. */
+    @SerialName("MediaStreams") val mediaStreams: List<MediaStreamDto> = emptyList(),
 )
 
 @Serializable
