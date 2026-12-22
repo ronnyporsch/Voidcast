@@ -192,9 +192,9 @@ fun PlayerScreen(
         }
         PlayingOnText(state)
 
-        // Songs without lyrics show their cover; the lyrics come back for the next song that has some
-        val lyricsShown = state.showLyrics && song != null &&
-            (state.lyrics is LyricsState.Loaded || state.lyrics == LyricsState.Loading)
+        // Songs without lyrics show their cover, as do songs whose lyrics are still loading; the lyrics
+        // come back for the next song that has some
+        val lyricsShown = state.showLyrics && song != null && state.lyrics is LyricsState.Loaded
         if (lyricsShown) {
             LyricsView(
                 state = state.lyrics,
