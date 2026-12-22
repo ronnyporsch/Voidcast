@@ -470,15 +470,19 @@ fun App() {
             navigator.push(Screen.Player)
             lyricsVisitId = navigator.currentEntry.value.id
         }
+        // On the player screen: hides the lyrics if shown (leaving the player if it was opened for them), else shows them
+        val toggleLyricsOnPlayer = {
+            val leavePlayer = playerState.showLyrics && navigator.currentEntry.value.id == lyricsVisitId
+            playerViewModel.onEvent(PlayerEvent.ToggleLyrics)
+            lyricsVisitId = null
+            if (leavePlayer) navigator.pop()
+        }
         // Ctrl+L: elsewhere opens the player with the lyrics shown, like the mini player's lyrics button
         val canToggleLyrics = hasSong && playerState.lyrics is LyricsState.Loaded && currentScreen !is Screen.Login
         LaunchedEffect(canToggleLyrics) {
             if (canToggleLyrics) GlobalShortcuts.toggleLyrics.collect {
                 if (navigator.currentScreen.value is Screen.Player) {
-                    val leavePlayer = playerState.showLyrics && navigator.currentEntry.value.id == lyricsVisitId
-                    playerViewModel.onEvent(PlayerEvent.ToggleLyrics)
-                    lyricsVisitId = null
-                    if (leavePlayer) navigator.pop()
+                    toggleLyricsOnPlayer()
                 } else {
                     playerViewModel.onEvent(PlayerEvent.ShowLyrics)
                     openPlayerForLyrics()
@@ -493,6 +497,16 @@ fun App() {
                 else navigator.push(Screen.Queue(QueueTab.Queue))
             }
         }
+        // Desktop and web: Escape (their back) hides the lyrics, like Ctrl+L, and leaves the queue, like Ctrl+Q
+        val lyricsShown = currentScreen is Screen.Player && playerState.showLyrics &&
+            (playerState.lyrics is LyricsState.Loaded || playerState.lyrics == LyricsState.Loading)
+        NavigationBackHandler(
+            state = rememberNavigationEventState(NavigationEventInfo.None),
+            isBackEnabled = !isMobile && (lyricsShown || (currentScreen is Screen.Queue && canGoBack)),
+            onBackCompleted = {
+                if (navigator.currentScreen.value is Screen.Queue) navigator.pop() else toggleLyricsOnPlayer()
+            },
+        )
         // Ctrl+H opens the start page, like the Home button
         val goHome = {
             val home = Screen.Library(LibrarySelection.PlaylistOverview)
