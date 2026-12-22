@@ -101,8 +101,8 @@ fun SettingsScreen(
                 OutlinedTextField(
                     value = state.serverUrl,
                     onValueChange = { viewModel.onEvent(SettingsEvent.ServerUrlChanged(it)) },
-                    label = { Text("Server URL") },
-                    placeholder = { Text(state.serverType.urlPlaceholder) },
+                    label = { Text("Server URL", color = SpotifyLightGray) },
+                    placeholder = { Text(state.serverType.urlPlaceholder, color = SpotifyLightGray) },
                     modifier = Modifier.fillMaxWidth().textFieldFocus(),
                     singleLine = true,
                     colors = settingsTextFieldColors(),
@@ -114,7 +114,7 @@ fun SettingsScreen(
                 OutlinedTextField(
                     value = state.username,
                     onValueChange = { viewModel.onEvent(SettingsEvent.UsernameChanged(it)) },
-                    label = { Text("Username") },
+                    label = { Text("Username", color = SpotifyLightGray) },
                     modifier = Modifier.fillMaxWidth().textFieldFocus(),
                     singleLine = true,
                     colors = settingsTextFieldColors(),
@@ -124,9 +124,9 @@ fun SettingsScreen(
                 OutlinedTextField(
                     value = state.password,
                     onValueChange = { viewModel.onEvent(SettingsEvent.PasswordChanged(it)) },
-                    label = { Text("Password") },
+                    label = { Text("Password", color = SpotifyLightGray) },
                     // It isn't kept, so there is none to show
-                    placeholder = { Text("Only needed to change the login") },
+                    placeholder = { Text("Only needed to change the login", color = SpotifyLightGray) },
                     modifier = Modifier.fillMaxWidth().textFieldFocus(),
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
@@ -298,36 +298,6 @@ fun SettingsScreen(
                     }
                 }
 
-                if (state.hasPlugin) {
-                    Spacer(Modifier.height(16.dp))
-
-                    SectionHeader("Wrapped")
-
-                    if (state.wrappedAvailable) {
-                        Text(
-                            "Your most played songs, artists, albums and genres, when you listen and what you discovered, for the last days, a year or all time.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = SpotifyLightGray,
-                        )
-                        OutlinedButton(
-                            onClick = onOpenWrapped,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(44.dp),
-                            shape = RoundedCornerShape(0.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentColor),
-                        ) {
-                            Text("Show my Wrapped", fontWeight = FontWeight.Bold)
-                        }
-                    } else {
-                        Text(
-                            "Wrapped is made from the listening history of the Playback Reporting plugin. It needs that plugin and version 1.13 or later of the Voidcast plugin on your Jellyfin server.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = SpotifyLightGray,
-                        )
-                    }
-                }
-
                 state.serverYouTubeInfo?.let { info ->
                     Spacer(Modifier.height(16.dp))
 
@@ -371,7 +341,7 @@ fun SettingsScreen(
                                     viewModel.onEvent(SettingsEvent.NewReleasesMinSongsChanged(it))
                                 }
                             },
-                            label = { Text("New releases: minimum songs per artist") },
+                            label = { Text("New releases: minimum songs per artist", color = SpotifyLightGray) },
                             supportingText = {
                                 Text(
                                     if (minSongsValid) "Artists with fewer songs in the library are skipped. A lower number makes the scan take longer. Applies to the whole server from the next scan."
@@ -394,6 +364,36 @@ fun SettingsScreen(
                     SectionHeader("YouTube Music")
 
                     PluginMissingWarning()
+                }
+
+                if (state.hasPlugin) {
+                    Spacer(Modifier.height(16.dp))
+
+                    SectionHeader("Wrapped")
+
+                    if (state.wrappedAvailable) {
+                        Text(
+                            "Your most played songs, artists, albums and genres, when you listen and what you discovered, for the last days, a year or all time.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = SpotifyLightGray,
+                        )
+                        OutlinedButton(
+                            onClick = onOpenWrapped,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp),
+                            shape = RoundedCornerShape(0.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentColor),
+                        ) {
+                            Text("Show my Wrapped", fontWeight = FontWeight.Bold)
+                        }
+                    } else {
+                        Text(
+                            "Wrapped is made from the listening history of the Playback Reporting plugin. It needs that plugin and version 1.13 or later of the Voidcast plugin on your Jellyfin server.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = SpotifyLightGray,
+                        )
+                    }
                 }
 
                 Spacer(Modifier.height(16.dp))
@@ -495,5 +495,4 @@ private fun resolutionLabel(height: Int) = if (height >= 2160) "${height}p (4K)"
 private fun settingsTextFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = AccentColor,
     cursorColor = AccentColor,
-    focusedLabelColor = AccentColor,
 )
