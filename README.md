@@ -96,8 +96,8 @@ cd packaging/arch && makepkg -si
 
 ### Other Linux systems, Windows and macOS
 
-- Linux (Debian/Ubuntu/Mint): `./gradlew :desktopApp:packageDeb`
-- Linux (Fedora/OpenSUSE/RHEL): `./gradlew :desktopApp:packageRpm`
+- Debian/Ubuntu/Mint: `./gradlew :desktopApp:packageDeb`
+- Fedora/OpenSUSE/RHEL: `./gradlew :desktopApp:packageRpm`
 - Windows: `./gradlew :desktopApp:packageMsi`
 - macOS: `./gradlew :desktopApp:packageDmg`
 
