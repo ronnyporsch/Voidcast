@@ -40,7 +40,7 @@ fun ServerUnreachableButton(reason: String, onRetry: () -> Unit, modifier: Modif
                     showDetails = false
                     onRetry()
                 }) {
-                    Text("Try again")
+                    Text("Retry now")
                 }
             },
             dismissButton = {

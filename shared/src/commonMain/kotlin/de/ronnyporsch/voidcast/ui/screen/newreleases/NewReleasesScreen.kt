@@ -49,6 +49,8 @@ fun NewReleasesScreen(
     viewModel: NewReleasesViewModel,
     /** Whether the user may start a scan, which the server only lets administrators do. */
     canScan: Boolean,
+    /** Whether the server can't be reached: then that is what the screen tells, not the error it led to. */
+    isOffline: Boolean,
     onAlbumClick: (String) -> Unit,
 ) {
     val state by viewModel.state.collectAsState()
@@ -75,7 +77,7 @@ fun NewReleasesScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize().touchSelection(albumTouchSelection, gridState),
         ) {
-            item(span = { GridItemSpan(maxLineSpan) }) { Header(state, canScan, onScan = { full -> viewModel.onEvent(NewReleasesEvent.Scan(full)) }) }
+            item(span = { GridItemSpan(maxLineSpan) }) { Header(state, canScan, isOffline, onScan = { full -> viewModel.onEvent(NewReleasesEvent.Scan(full)) }) }
 
             for ((year, releasesOfYear) in releases.groupBy { it.year }) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
@@ -109,7 +111,7 @@ fun NewReleasesScreen(
 }
 
 @Composable
-private fun Header(state: NewReleasesState, canScan: Boolean, onScan: (full: Boolean) -> Unit) {
+private fun Header(state: NewReleasesState, canScan: Boolean, isOffline: Boolean, onScan: (full: Boolean) -> Unit) {
     val scan = state.scan
     val songsText = scan?.let { "${it.minSongs} ${if (it.minSongs == 1) "song" else "songs"}" }
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -151,8 +153,9 @@ private fun Header(state: NewReleasesState, canScan: Boolean, onScan: (full: Boo
         if (scan != null && scan.failedArtists > 0 && !state.isScanning) {
             Text("Couldn't check ${scan.failedArtists} of ${scan.artistCount} artists", style = MaterialTheme.typography.bodySmall, color = SpotifyLightGray)
         }
-        state.error?.let { Text("Couldn't look for new releases: $it", style = MaterialTheme.typography.bodyMedium) }
-        if (!state.isScanning && !state.isLoading && state.error == null) {
+        if (isOffline) Text("Server not reachable", style = MaterialTheme.typography.bodyMedium)
+        else state.error?.let { Text("Couldn't look for new releases: $it", style = MaterialTheme.typography.bodyMedium) }
+        if (!isOffline && !state.isScanning && !state.isLoading && state.error == null) {
             when {
                 scan == null -> "The server scans once a week and hasn't finished a scan yet"
                 scan.releases.isNotEmpty() -> null

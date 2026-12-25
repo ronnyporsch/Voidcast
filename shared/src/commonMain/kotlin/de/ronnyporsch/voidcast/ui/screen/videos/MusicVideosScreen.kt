@@ -39,6 +39,10 @@ fun MusicVideosScreen(
     onLibrarySelected: (String) -> Unit,
     onPlay: (videos: List<Song>, startIndex: Int, shuffle: Boolean?) -> Unit,
     onArtistClick: (String) -> Unit,
+    /** Whether the server is connected; without it there are no videos to load. */
+    isConnected: Boolean,
+    /** Whether the server can't be reached, as opposed to still being connected to. */
+    isOffline: Boolean,
     currentSongId: String? = null,
 ) {
     // Null while loading; without any (or if they can't be told) the videos of all libraries are shown
@@ -72,7 +76,7 @@ fun MusicVideosScreen(
         }
         // Each library starts with its own search and scroll position
         key(library?.id) {
-            MusicVideosGrid(repository, library, onPlay, onArtistClick, currentSongId)
+            MusicVideosGrid(repository, library, onPlay, onArtistClick, isConnected, isOffline, currentSongId)
         }
     }
 }
@@ -84,6 +88,8 @@ private fun MusicVideosGrid(
     library: VideoLibrary?,
     onPlay: (videos: List<Song>, startIndex: Int, shuffle: Boolean?) -> Unit,
     onArtistClick: (String) -> Unit,
+    isConnected: Boolean,
+    isOffline: Boolean,
     currentSongId: String?,
 ) {
     // Null while loading
@@ -113,7 +119,7 @@ private fun MusicVideosGrid(
                 Column(Modifier.padding(top = 16.dp)) {
                     Text(
                         text = library?.name ?: "Music videos",
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
                     )
                     if (videos.isNotEmpty()) {
@@ -122,21 +128,24 @@ private fun MusicVideosGrid(
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
+                    // Same gap and style as the messages under the New releases header
+                    when {
+                        !isConnected -> if (isOffline) "Server not reachable" else null
+                        loaded?.isFailure == true -> "Couldn't load the music videos: ${loaded?.exceptionOrNull()?.message}"
+                        loaded != null && videos.isEmpty() -> "There are no music videos in the library"
+                        else -> null
+                    }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp)) }
                 }
             }
 
             when {
-                loaded == null -> item(span = { GridItemSpan(maxLineSpan) }) {
+                !isConnected && isOffline -> {}
+                !isConnected || loaded == null -> item(span = { GridItemSpan(maxLineSpan) }) {
                     Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = AccentColor)
                     }
                 }
-                loaded?.isFailure == true -> item(span = { GridItemSpan(maxLineSpan) }) {
-                    EmptyText("Couldn't load the music videos: ${loaded?.exceptionOrNull()?.message}")
-                }
-                videos.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
-                    EmptyText("There are no music videos in the library")
-                }
+                loaded?.isFailure == true || videos.isEmpty() -> {}
                 else -> {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Row(
@@ -184,16 +193,6 @@ private fun MusicVideosGrid(
         }
         VerticalScrollbar(Modifier.align(Alignment.CenterEnd).fillMaxHeight(), gridState)
     }
-}
-
-@Composable
-private fun EmptyText(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodyLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(vertical = 24.dp),
-    )
 }
 
 /** Thumbnail with the length of the video, its title and artists. */

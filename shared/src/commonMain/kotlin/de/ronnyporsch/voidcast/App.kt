@@ -918,6 +918,7 @@ fun App() {
                         NewReleasesScreen(
                             viewModel = newReleasesViewModel,
                             canScan = connection.plugin.collectAsState().value?.canConfigureNewReleases == true,
+                            isOffline = autoLoginStatus is AutoLoginStatus.Retrying,
                             onAlbumClick = { navigator.push(Screen.AlbumSongs(it)) },
                         )
                     }
@@ -937,7 +938,9 @@ fun App() {
                     }
 
                     is Screen.MusicVideos -> {
-                        MusicVideosScreen(
+                        val isConnected = autoLoginStatus == AutoLoginStatus.Connected
+                        // Loads again once connected
+                        key(isConnected) { MusicVideosScreen(
                             repository = repository,
                             libraryId = screen.libraryId,
                             onLibrarySelected = { navigator.replace(Screen.MusicVideos(it)) },
@@ -947,8 +950,10 @@ fun App() {
                                 navigator.push(Screen.Player)
                             },
                             onArtistClick = { name -> navigator.push(Screen.ArtistAlbums(null, name)) },
+                            isConnected = isConnected,
+                            isOffline = autoLoginStatus is AutoLoginStatus.Retrying,
                             currentSongId = playerState.playback.currentSong?.id,
-                        )
+                        ) }
                     }
 
                     is Screen.Settings -> {
