@@ -9,6 +9,7 @@ import de.ronnyporsch.voidcast.domain.model.Song
 import de.ronnyporsch.voidcast.platform.CrossfadeAudioPlayer
 import de.ronnyporsch.voidcast.platform.createAudioPlayer
 import de.ronnyporsch.voidcast.platform.createSystemMediaControls
+import de.ronnyporsch.voidcast.platform.hasNetwork
 import de.ronnyporsch.voidcast.platform.isOnWifi
 import de.ronnyporsch.voidcast.platform.keepDownloadsRunning
 import de.ronnyporsch.voidcast.platform.offlineMode
@@ -18,14 +19,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -98,6 +102,15 @@ class AppSession private constructor() {
                 .collect { (pending, wifiOnly) -> if (pending) keepDownloadsRunning(wifiOnly) }
         }
         if (autoLogin) scope.launch { runAutoLogin() }
+        // Once the network is back, e.g. after airplane mode, don't wait out the retry delay; the timer stays as a
+        // fallback, since the platform's view of the network can be wrong
+        scope.launch {
+            hasNetwork.drop(1).filter { it }.collectLatest {
+                // Let a flapping network settle and the new one come up fully
+                delay(1_000)
+                if (_autoLoginStatus.value is AutoLoginStatus.Retrying) retryConnection()
+            }
+        }
         // Also after logging in by hand, e.g. once the saved login got rejected
         scope.launch {
             connection.connections.collect {
