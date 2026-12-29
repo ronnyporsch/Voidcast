@@ -287,6 +287,8 @@ fun SongContextMenu(
      * shows their progress.
      */
     youTubeAlbums: List<Album> = emptyList(),
+    /** Leaves out what the selection bar it is opened from has buttons for: sharing, adding to the queue and to a playlist. */
+    fromSelectionBar: Boolean = false,
 ) {
     val editor = LocalPlaylistEditor.current
     val addToQueue = LocalAddToQueue.current
@@ -429,7 +431,7 @@ fun SongContextMenu(
                     },
                 )
             }
-            if (addToQueue != null) {
+            if (addToQueue != null && !fromSelectionBar) {
                 DropdownMenuItem(
                     text = { Text("Add to queue") },
                     leadingIcon = { Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null) },
@@ -467,7 +469,7 @@ fun SongContextMenu(
                     )
                 }
             }
-            if (canAddToPlaylist) {
+            if (canAddToPlaylist && !fromSelectionBar) {
                 DropdownMenuItem(
                     text = { Text("Add to playlist") },
                     leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null) },
@@ -523,7 +525,7 @@ fun SongContextMenu(
                         },
                     )
                 }
-                if (songDownloads.canShare && songs.isNotEmpty()) {
+                if (songDownloads.canShare && songs.isNotEmpty() && !fromSelectionBar) {
                     DropdownMenuItem(
                         text = { Text("Share") },
                         leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },

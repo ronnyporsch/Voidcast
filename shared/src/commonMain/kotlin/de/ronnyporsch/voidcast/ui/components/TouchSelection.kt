@@ -434,6 +434,7 @@ fun SelectionActionBar(content: SelectionBarContent) {
                 onActionDone = { currentContent.onClear() },
                 youTubeAlbum = content.albums.singleOrNull()?.takeIf { it.id.isYouTubeId },
                 youTubeAlbums = content.albums.takeIf { albums -> albums.all { it.id.isYouTubeId } }.orEmpty(),
+                fromSelectionBar = true,
             )
         }
     }
