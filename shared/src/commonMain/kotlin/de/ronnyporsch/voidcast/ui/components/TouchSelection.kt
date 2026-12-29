@@ -172,6 +172,8 @@ private fun Modifier.touchSelection(
             awaitEachGesture {
                 // Before the list and its items, so a long press can take the gesture away from them
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                // A touch that stops a fling only stops it: the list hasn't stopped yet in this pass
+                if (scrollState.isScrollInProgress) return@awaitEachGesture
                 val startIndex = indexAt(down.position) ?: return@awaitEachGesture
                 val endedBeforeLongPress = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                     while (true) {
