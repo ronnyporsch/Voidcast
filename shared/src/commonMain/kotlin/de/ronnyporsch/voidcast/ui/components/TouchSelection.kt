@@ -221,10 +221,10 @@ private fun Modifier.touchSelection(
 }
 
 /** What of the selected songs can be shared: their [files] (fetched from the server unless downloaded), and YouTube [links]. */
-private class ShareOptions(val files: List<Song>, val links: List<String>)
+internal class ShareOptions(val files: List<Song>, val links: List<String>)
 
 /** The songs from YouTube have their link; those in the library have one if they were downloaded from YouTube. */
-private suspend fun shareOptions(
+internal suspend fun shareOptions(
     songs: List<Song>,
     repository: MusicRepository,
 ): ShareOptions = coroutineScope {

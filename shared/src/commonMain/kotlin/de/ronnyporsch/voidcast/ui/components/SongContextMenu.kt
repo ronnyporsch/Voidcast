@@ -12,6 +12,7 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FileDownloadOff
@@ -297,6 +298,9 @@ fun SongContextMenu(
     var showPlaylists by remember { mutableStateOf(showPlaylistsFirst) }
     // The playlists the song is in, see PlaylistEditor.playlistsContaining
     var showContainingPlaylists by remember { mutableStateOf(false) }
+    // What the share item found to share, when it's both files and links: the user picks, as in the selection bar
+    var shareMenu by remember { mutableStateOf<ShareOptions?>(null) }
+    var isLoadingShare by remember { mutableStateOf(false) }
     var containingPlaylists by remember { mutableStateOf<Result<List<Playlist>>?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
     // The menu forgets the songs when it closes, but the dialog outlives it
@@ -324,6 +328,7 @@ fun SongContextMenu(
         if (!expanded) {
             showPlaylists = showPlaylistsFirst
             showContainingPlaylists = false
+            shareMenu = null
         }
         else if (showPlaylistsFirst) editor?.refreshPlaylists()
     }
@@ -360,7 +365,31 @@ fun SongContextMenu(
             )
             HorizontalDivider()
         }
-        if (showContainingPlaylists && editor != null) {
+        val share = shareMenu
+        if (share != null && songDownloads != null) {
+            DropdownMenuItem(
+                text = { Text("Back") },
+                leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) },
+                onClick = { shareMenu = null },
+            )
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(if (share.files.size > 1) "Share ${share.files.size} files" else "Share file") },
+                leadingIcon = { Icon(Icons.Default.AudioFile, contentDescription = null) },
+                onClick = {
+                    songDownloads.shareSongs(share.files)
+                    finish()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(if (share.links.size > 1) "Share ${share.links.size} YouTube links" else "Share YouTube link") },
+                leadingIcon = { YouTubeIcon(size = 20.dp) },
+                onClick = {
+                    songDownloads.shareLinks(share.links)
+                    finish()
+                },
+            )
+        } else if (showContainingPlaylists && editor != null) {
             DropdownMenuItem(
                 text = { Text("Back") },
                 leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) },
@@ -498,9 +527,27 @@ fun SongContextMenu(
                     DropdownMenuItem(
                         text = { Text("Share") },
                         leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
+                        trailingIcon = if (isLoadingShare) {
+                            { CircularProgressIndicator(Modifier.size(16.dp), color = AccentColor, strokeWidth = 2.dp) }
+                        } else null,
                         onClick = {
-                            songDownloads.shareSongs(songs)
-                            finish()
+                            if (isLoadingShare) return@DropdownMenuItem
+                            isLoadingShare = true
+                            scope.launch {
+                                val options = try {
+                                    shareOptions(songs, repository)
+                                } finally {
+                                    isLoadingShare = false
+                                }
+                                when {
+                                    options.files.isEmpty() -> {}
+                                    options.links.isEmpty() -> {
+                                        songDownloads.shareSongs(options.files)
+                                        finish()
+                                    }
+                                    else -> shareMenu = options
+                                }
+                            }
                         },
                     )
                 }
