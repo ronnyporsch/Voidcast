@@ -32,6 +32,7 @@ import de.ronnyporsch.voidcast.ui.components.playlistEntryKey
 import de.ronnyporsch.voidcast.ui.components.playlistReorderTarget
 import de.ronnyporsch.voidcast.ui.components.rememberPlaylistReorder
 import de.ronnyporsch.voidcast.ui.components.RememberScrollPosition
+import de.ronnyporsch.voidcast.ui.components.rememberRemoveFromPlaylistConfirmation
 import de.ronnyporsch.voidcast.ui.components.VerticalScrollbar
 import de.ronnyporsch.voidcast.ui.components.contextMenuSongs
 import de.ronnyporsch.voidcast.ui.components.contextMenuIndices
@@ -79,6 +80,7 @@ fun PlaylistDetailScreen(
             }
         } else {
             val playlist = state.playlist ?: return
+            val removeSongs = rememberRemoveFromPlaylistConfirmation(playlist) { viewModel.onEvent(PlaylistDetailEvent.RemoveSongs(it)) }
             // The songs matching the search, with their positions in the playlist, which the events refer to
             val visible = remember(playlist.songs, query) { playlist.songs.filtered(query) }
             val visibleSongs = remember(visible) { visible.map { it.value } }
@@ -100,7 +102,7 @@ fun PlaylistDetailScreen(
                 selection = songSelection,
                 songs = { songSelection.selectedItems },
                 onRemoveFromPlaylist = {
-                    viewModel.onEvent(PlaylistDetailEvent.RemoveSongs(visible.filter { it.value.id in state.selectedSongIds }.map { it.index }))
+                    removeSongs(visible.filter { it.value.id in state.selectedSongIds }.map { it.index })
                 },
             )
             KeyboardSelection(songSelection, listState) { i, song -> viewModel.onEvent(PlaylistDetailEvent.SongDoubleClicked(song, visible[i].index)) }
@@ -217,7 +219,7 @@ fun PlaylistDetailScreen(
                             contextMenuSongs = { visibleSongs.contextMenuSongs(song, state.selectedSongIds) },
                             onRemoveFromPlaylist = {
                                 val indices = visibleSongs.contextMenuIndices(visibleIndex, state.selectedSongIds).map { visible[it].index }
-                                viewModel.onEvent(PlaylistDetailEvent.RemoveSongs(indices))
+                                removeSongs(indices)
                             },
                             isSelected = song.id in state.selectedSongIds,
                             isPlaying = currentSongId == song.id,

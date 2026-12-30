@@ -1,6 +1,7 @@
 package de.ronnyporsch.voidcast.ui.screen.library
 
 import de.ronnyporsch.voidcast.ui.components.textFieldFocus
+import de.ronnyporsch.voidcast.ui.components.rememberRemoveFromPlaylistConfirmation
 import de.ronnyporsch.voidcast.platform.KeyboardArea
 import de.ronnyporsch.voidcast.ui.components.keyboardArea
 import de.ronnyporsch.voidcast.ui.components.KeyboardSidebarNavigation
@@ -1663,6 +1664,7 @@ private fun PlaylistDetailPane(
 ) {
     val coverArt = LocalCoverArtUrlProvider.current
     RememberScrollPosition(state, "playlist")
+    val removeSongs = rememberRemoveFromPlaylistConfirmation(playlist, onRemoveClick)
     var query by remember(playlist?.id) { mutableStateOf("") }
 
     Surface(
@@ -1808,7 +1810,7 @@ private fun PlaylistDetailPane(
                                 onSongCtrlClick = { onSongCtrlClick(song) },
                                 onSongShiftClick = { onSongShiftClick(visibleSongs, visibleIndex) },
                                 contextMenuSongs = { contextMenuSongs(visibleSongs, song) },
-                                onRemoveFromPlaylist = { onRemoveClick(contextMenuIndices(visibleSongs, visibleIndex).map { visible[it].index }) },
+                                onRemoveFromPlaylist = { removeSongs(contextMenuIndices(visibleSongs, visibleIndex).map { visible[it].index }) },
                                 isSelected = isSelected(song.id),
                                 isPlaying = isPlaying(song.id),
                                 onArtistClick = onArtistClick,
