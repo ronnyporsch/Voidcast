@@ -363,7 +363,7 @@ public class VoidcastController : ControllerBase
     /// </summary>
     [HttpPost("YouTube/Downloaded")]
     public ActionResult<IReadOnlyList<string>> GetDownloaded([FromBody] List<string> videoIds) =>
-        Ok(_downloads.FindDownloaded(videoIds.Where(YtDlpService.IsValidVideoId).Take(500)).Select(track => track.VideoId).ToList());
+        Ok(_downloads.FindDownloaded(videoIds.Where(YtDlpService.IsValidVideoId).Take(500), UserId).Select(track => track.VideoId).ToList());
 
     /// <summary>
     /// Like <see cref="GetDownloaded"/>, with codec and bitrate of the downloaded files; with
@@ -371,12 +371,12 @@ public class VoidcastController : ControllerBase
     /// </summary>
     [HttpPost("YouTube/Downloaded/Details")]
     public ActionResult<IReadOnlyList<DownloadedTrack>> GetDownloadedDetails([FromBody] List<string> videoIds, [FromQuery] bool includeVideos) =>
-        Ok(_downloads.FindDownloaded(videoIds.Where(YtDlpService.IsValidVideoId).Take(500), includeVideos));
+        Ok(_downloads.FindDownloaded(videoIds.Where(YtDlpService.IsValidVideoId).Take(500), UserId, includeVideos));
 
     /// <summary>Returns those of the given album ids whose tracks are all in the library.</summary>
     [HttpPost("YouTube/Albums/Downloaded")]
     public async Task<ActionResult<IReadOnlyList<string>>> GetDownloadedAlbums([FromBody] List<string> albumIds, CancellationToken cancellationToken) =>
-        Ok(await _downloads.FindDownloadedAlbumsAsync(albumIds.Where(YouTubeMusicClient.IsValidAlbumId).Take(200), cancellationToken).ConfigureAwait(false));
+        Ok(await _downloads.FindDownloadedAlbumsAsync(albumIds.Where(YouTubeMusicClient.IsValidAlbumId).Take(200), UserId, cancellationToken).ConfigureAwait(false));
 
     /// <summary>
     /// Adds YouTube Music tracks to a playlist of the user, in the given order. Tracks that aren't in the library are

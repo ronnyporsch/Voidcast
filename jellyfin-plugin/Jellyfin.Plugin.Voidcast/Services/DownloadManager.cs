@@ -226,7 +226,7 @@ public partial class DownloadManager
             ValidateSong(song);
         }
 
-        var paths = songs.Select(song => _downloaded.FindPath(song.VideoId)).ToList();
+        var paths = songs.Select(song => _downloaded.FindPath(song.VideoId, userId)).ToList();
         if (!mayDownload && paths.Any(path => path == null))
         {
             throw new UnauthorizedAccessException("Only administrators may download into the library (see the Voidcast plugin settings)");
@@ -317,16 +317,19 @@ public partial class DownloadManager
         return path != null ? await WaitForItemAsync(path, PlaylistImportTimeout).ConfigureAwait(false) : null;
     }
 
-    /// <summary>Returns those of <paramref name="videoIds"/> that are already in the library (or just got downloaded).</summary>
-    public IReadOnlyList<DownloadedTrack> FindDownloaded(IEnumerable<string> videoIds, bool includeVideos = false) =>
-        _downloaded.FindDownloaded(videoIds, includeVideos);
+    /// <summary>
+    /// Returns those of <paramref name="videoIds"/> that are already in the libraries <paramref name="userId"/> can access
+    /// (or just got downloaded).
+    /// </summary>
+    public IReadOnlyList<DownloadedTrack> FindDownloaded(IEnumerable<string> videoIds, Guid userId, bool includeVideos = false) =>
+        _downloaded.FindDownloaded(videoIds, userId, includeVideos);
 
-    /// <summary>Returns those of <paramref name="albumIds"/> whose tracks are all in the library.</summary>
-    public async Task<IReadOnlyList<string>> FindDownloadedAlbumsAsync(IEnumerable<string> albumIds, CancellationToken cancellationToken)
+    /// <summary>Returns those of <paramref name="albumIds"/> whose tracks are all in the libraries <paramref name="userId"/> can access.</summary>
+    public async Task<IReadOnlyList<string>> FindDownloadedAlbumsAsync(IEnumerable<string> albumIds, Guid userId, CancellationToken cancellationToken)
     {
         var albums = await Task.WhenAll(albumIds.Distinct().Select(async albumId =>
             (Id: albumId, VideoIds: await GetAlbumTracksAsync(albumId, cancellationToken).ConfigureAwait(false)))).ConfigureAwait(false);
-        var downloaded = FindDownloaded(albums.SelectMany(album => album.VideoIds)).Select(track => track.VideoId).ToHashSet();
+        var downloaded = FindDownloaded(albums.SelectMany(album => album.VideoIds), userId).Select(track => track.VideoId).ToHashSet();
         return albums
             .Where(album => album.VideoIds.Count > 0 && album.VideoIds.All(downloaded.Contains))
             .Select(album => album.Id)

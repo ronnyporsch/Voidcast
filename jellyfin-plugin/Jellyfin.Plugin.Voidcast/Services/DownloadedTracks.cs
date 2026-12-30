@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Data.Enums;
+using Jellyfin.Database.Implementations.Entities;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
@@ -18,40 +19,47 @@ namespace Jellyfin.Plugin.Voidcast.Services;
 /// <summary>
 /// Knows which YouTube Music tracks are in the library: Jellyfin keeps their video id as provider id (see
 /// <see cref="YouTubeMusicId"/>), along with their codec and bitrate. Downloads the library scan hasn't picked up yet
-/// are remembered until it has.
+/// are remembered until it has. Users only learn about the tracks of the libraries they can access.
 /// </summary>
 public class DownloadedTracks
 {
     private readonly ILogger<DownloadedTracks> _logger;
     private readonly ILibraryManager _libraryManager;
+    private readonly IUserManager _userManager;
     /// <summary>Where earlier plugin versions kept the video ids of the download folder's files.</summary>
     private readonly string _legacyIndexPath;
     /// <summary>Paths of finished downloads by video id and whether they are music videos, until they are in the library.</summary>
     private readonly ConcurrentDictionary<(string VideoId, bool IsVideo), string> _pending = new();
     private int _migrationStarted;
 
-    public DownloadedTracks(ILogger<DownloadedTracks> logger, ILibraryManager libraryManager, IApplicationPaths applicationPaths)
+    public DownloadedTracks(ILogger<DownloadedTracks> logger, ILibraryManager libraryManager, IUserManager userManager, IApplicationPaths applicationPaths)
     {
         _logger = logger;
         _libraryManager = libraryManager;
+        _userManager = userManager;
         _legacyIndexPath = Path.Combine(applicationPaths.DataPath, "voidcast", "download-index.json");
     }
 
     /// <summary>
-    /// Returns those of <paramref name="videoIds"/> whose tracks are in the library or were just downloaded; with
-    /// <paramref name="includeVideos"/> also those downloaded as music videos (a video id may then be in the result
-    /// twice, as track and as music video).
+    /// Returns those of <paramref name="videoIds"/> whose tracks are in the libraries <paramref name="userId"/> can access
+    /// or were just downloaded; with <paramref name="includeVideos"/> also those downloaded as music videos (a video id
+    /// may then be in the result twice, as track and as music video).
     /// </summary>
-    public IReadOnlyList<DownloadedTrack> FindDownloaded(IEnumerable<string> videoIds, bool includeVideos = false)
+    public IReadOnlyList<DownloadedTrack> FindDownloaded(IEnumerable<string> videoIds, Guid userId, bool includeVideos = false)
     {
+        if (!TryGetUser(userId, out var user))
+        {
+            return [];
+        }
+
         var ids = videoIds.Distinct().ToArray();
-        var result = FindDownloaded(ids, false);
-        return includeVideos ? [.. result, .. FindDownloaded(ids, true)] : result;
+        var result = FindDownloaded(ids, false, user);
+        return includeVideos ? [.. result, .. FindDownloaded(ids, true, user)] : result;
     }
 
-    private List<DownloadedTrack> FindDownloaded(string[] ids, bool videos)
+    private List<DownloadedTrack> FindDownloaded(string[] ids, bool videos, User? user)
     {
-        var inLibrary = FindItems(ids, videos)
+        var inLibrary = FindItems(ids, videos, user)
             .Select(item => (VideoId: item.GetProviderId(YouTubeMusicId.Key)!, Item: item))
             .DistinctBy(entry => entry.VideoId)
             .ToDictionary(entry => entry.VideoId, entry => entry.Item);
@@ -63,9 +71,24 @@ public class DownloadedTracks
             .ToList();
     }
 
-    /// <summary>Returns the path of the downloaded track of <paramref name="videoId"/>, or null if it isn't downloaded.</summary>
-    public string? FindPath(string videoId) =>
-        FindItems([videoId], false).Select(item => item.Path).FirstOrDefault(File.Exists) ?? PendingPath(videoId, false);
+    /// <summary>
+    /// Returns the path of the downloaded track of <paramref name="videoId"/> in the libraries <paramref name="userId"/>
+    /// can access, or null if there is none.
+    /// </summary>
+    public string? FindPath(string videoId, Guid userId) =>
+        TryGetUser(userId, out var user)
+            ? FindItems([videoId], false, user).Select(item => item.Path).FirstOrDefault(File.Exists) ?? PendingPath(videoId, false)
+            : null;
+
+    /// <summary>
+    /// The user whose libraries to search: null for requests with an API key, which have no user and may see everything.
+    /// False for a user that doesn't exist (anymore).
+    /// </summary>
+    private bool TryGetUser(Guid userId, out User? user)
+    {
+        user = userId == Guid.Empty ? null : _userManager.GetUserById(userId);
+        return userId == Guid.Empty || user != null;
+    }
 
     /// <summary>Whether the file at <paramref name="path"/> is a download of <paramref name="videoId"/>, going by its tags.</summary>
     public bool IsDownloadOf(string path, string videoId)
@@ -84,7 +107,7 @@ public class DownloadedTracks
     /// <summary>Records a finished download, until the library scan picks it up.</summary>
     public void Add(string videoId, string path, bool isVideo = false) => _pending[(videoId, isVideo)] = path;
 
-    private IReadOnlyList<BaseItem> FindItems(string[] videoIds, bool videos)
+    private IReadOnlyList<BaseItem> FindItems(string[] videoIds, bool videos, User? user)
     {
         MigrateLegacyIndex();
         if (videoIds.Length == 0)
@@ -92,7 +115,8 @@ public class DownloadedTracks
             return [];
         }
 
-        var items = _libraryManager.GetItemList(new InternalItemsQuery
+        // With a user, only the libraries they can access
+        var items = _libraryManager.GetItemList(new InternalItemsQuery(user)
         {
             IncludeItemTypes = [videos ? BaseItemKind.MusicVideo : BaseItemKind.Audio],
             Recursive = true,
@@ -137,7 +161,9 @@ public class DownloadedTracks
             return null;
         }
 
-        if (File.Exists(path))
+        // Once scanned, FindItems finds it if the user may see it (and forgets it then); in a library the user can't access,
+        // it isn't theirs to know about
+        if (File.Exists(path) && _libraryManager.FindByPath(path, false) == null)
         {
             return path;
         }
