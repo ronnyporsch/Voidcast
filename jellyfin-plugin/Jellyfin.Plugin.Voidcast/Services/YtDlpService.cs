@@ -72,6 +72,9 @@ public partial class YtDlpService
     private string? _cookiesCopySource;
     private DateTime _cookiesCopyModified;
     private DateTime _lastSelfUpdate = DateTime.MinValue;
+    private readonly object _versionLock = new();
+    // Of which executable (path and when it last changed) the version is
+    private (string Key, Task<string?> Version)? _version;
 
     public YtDlpService(
         ILogger<YtDlpService> logger,
@@ -170,15 +173,39 @@ public partial class YtDlpService
         }
     }
 
-    public async Task<string?> GetVersionAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// The version of yt-dlp, or null if there is none or it couldn't tell. Asked once per executable: yt-dlp takes a
+    /// while to start, and clients ask on every connect. Asked again when the executable changes, e.g. by a self-update.
+    /// </summary>
+    public Task<string?> GetVersionAsync(CancellationToken cancellationToken)
     {
         var executable = FindExecutable();
         if (executable == null)
         {
-            return null;
+            return Task.FromResult<string?>(null);
         }
 
-        var result = await RunProcessAsync(executable, ["--version"], cancellationToken).ConfigureAwait(false);
+        var key = executable + "|" + File.GetLastWriteTimeUtc(executable).Ticks.ToString(CultureInfo.InvariantCulture);
+        Task<string?> version;
+        lock (_versionLock)
+        {
+            // Not what failed to run: may work the next time
+            if (_version is not { } known || known.Key != key || known.Version.IsFaulted || known.Version.IsCanceled)
+            {
+                _version = (key, ReadVersionAsync(executable));
+            }
+
+            version = _version.Value.Version;
+        }
+
+        // Shared by all who ask, so it doesn't stop when one of them does
+        return version.WaitAsync(cancellationToken);
+    }
+
+    private async Task<string?> ReadVersionAsync(string executable)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var result = await RunProcessAsync(executable, ["--version"], timeout.Token).ConfigureAwait(false);
         return result.ExitCode == 0 ? result.Output.Trim() : null;
     }
 
