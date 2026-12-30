@@ -775,7 +775,8 @@ public partial class YtDlpService
 
     /// <summary>
     /// yt-dlp saves the cookie jar back to its <c>--cookies</c> file (and fails on a read-only mount), so it gets a copy
-    /// in the cache, refreshed whenever the original changes.
+    /// in the cache, refreshed whenever the original changes. Only the user Jellyfin runs as may read the copy: the
+    /// cookies sign in to the YouTube account.
     /// </summary>
     private string WritableCookiesCopy(string file)
     {
@@ -786,8 +787,22 @@ public partial class YtDlpService
             if (file != _cookiesCopySource || modified != _cookiesCopyModified || !File.Exists(copy))
             {
                 Directory.CreateDirectory(_playbackCacheDir);
-                File.Copy(file, copy + ".tmp", true);
-                File.Move(copy + ".tmp", copy, true);
+                var temporary = copy + ".tmp";
+                // The mode only applies to a new file
+                File.Delete(temporary);
+                var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+                if (!OperatingSystem.IsWindows())
+                {
+                    options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+                }
+
+                using (var source = File.OpenRead(file))
+                using (var target = new FileStream(temporary, options))
+                {
+                    source.CopyTo(target);
+                }
+
+                File.Move(temporary, copy, true);
                 _cookiesCopySource = file;
                 _cookiesCopyModified = modified;
             }
