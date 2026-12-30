@@ -2,11 +2,19 @@
   {
     "guid": "38651385-45e3-4f8e-bc70-c45f5910a4a0",
     "name": "Voidcast",
-    "description": "Searches YouTube Music for Voidcast clients and downloads the tracks they pick into the music library using yt-dlp.",
+    "description": "Lets Voidcast clients search YouTube Music and download tracks into the user's library using yt-dlp.",
     "overview": "YouTube Music search and downloads for Voidcast",
     "owner": "Voidcast",
     "category": "General",
     "versions": [
+      {
+        "version": "1.16.1.0",
+        "changelog": "changed Plugin description",
+        "targetAbi": "12.2.0.0",
+        "sourceUrl": "https://github.com/ronnyporsch/Voidcast/releases/download/plugin-v1.16.1/voidcast_1.16.1.0.zip",
+        "checksum": "0245447ca8ef29000eb88e721ff8c2d5",
+        "timestamp": "2026-12-30T14:14:58Z"
+      },
       {
         "version": "1.16.0.0",
         "changelog": "Plugin: downloads wait for Jellyfin to add them to the library instead of asking every 2 seconds\n\nEach download asked the database every 2 seconds whether its file was in the library yet, for up to 3 minutes, and each track added to a playlist up to 30 minutes. Now it waits for Jellyfin's notice that the item got added, and only looks every 30 seconds in case that is missed.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
