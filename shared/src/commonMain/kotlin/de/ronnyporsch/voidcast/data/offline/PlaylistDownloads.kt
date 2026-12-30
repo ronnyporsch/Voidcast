@@ -124,6 +124,8 @@ class PlaylistDownloads(
     private val files: SongFileStore?,
     private val serverKey: () -> String,
     private val sharer: SongFileSharer? = null,
+    /** Where the downloaded songs came from gets looked up into it, so their links can be shared offline. */
+    private val sourceUrls: SourceUrlCache? = null,
     /** Whether files may be downloaded right now, e.g. not over mobile data if the user wants that; checked before each. */
     private val canDownload: () -> Boolean = { true },
 ) {
@@ -760,6 +762,7 @@ class PlaylistDownloads(
         files.awaitLoaded()
         // Also for songs downloaded before covers were kept
         downloadCovers(files, songs.map { it.coverArtId })
+        lookUpSourceUrls(server, songs)
         for (song in songs.distinctBy { it.id }) {
             if (files.isDownloaded(song.id)) continue
             // Stays missing; the next sync downloads it
@@ -777,6 +780,15 @@ class PlaylistDownloads(
             }
             publishTransfer(files, song.id)
         }
+    }
+
+    /** Looks up where those of [songs] not looked up yet came from, see [sourceUrls]. */
+    private suspend fun lookUpSourceUrls(server: String, songs: List<Song>) {
+        val sourceUrls = sourceUrls ?: return
+        val missing = songs.distinctBy { it.id }.filterNot { sourceUrls.contains(it.id) }
+        if (missing.isEmpty() || serverKey() != server) return
+        // E.g. offline; the next sync tries again
+        repository.getSourceUrls(missing).onSuccess { sourceUrls.putAll(it) }
     }
 
     /** Downloads the missing ones of [coverArtIds]; a cover that can't be downloaded doesn't hold up the songs. */

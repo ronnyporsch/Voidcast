@@ -9,6 +9,7 @@ import de.ronnyporsch.voidcast.data.jellyfin.PluginInfoDto
 import de.ronnyporsch.voidcast.data.offline.OfflineMusicRepository
 import de.ronnyporsch.voidcast.data.offline.PlaylistCache
 import de.ronnyporsch.voidcast.data.offline.PageCache
+import de.ronnyporsch.voidcast.data.offline.SourceUrlCache
 import de.ronnyporsch.voidcast.data.offline.PlaylistDownloads
 import de.ronnyporsch.voidcast.data.youtube.isYouTubeImageUrl
 import de.ronnyporsch.voidcast.data.youtube.resizeYouTubeThumbnail
@@ -64,12 +65,16 @@ class MusicServerConnection(private val settingsHolder: SettingsHolder) {
     private val online: MusicRepository = ActiveRepository()
     private val songFiles = createSongFileStore()
 
+    /** Where library songs came from, as last looked up. */
+    private val sourceUrls = SourceUrlCache(::serverKey)
+
     /** Playlists downloaded for offline playback. */
-    val downloads = PlaylistDownloads(online, songFiles, ::serverKey, createSongFileSharer()) {
+    val downloads = PlaylistDownloads(online, songFiles, ::serverKey, createSongFileSharer(), sourceUrls) {
         !settingsHolder.settings.value.downloadOnlyOnWifi || isOnWifi.value
     }
 
-    val repository = OfflineMusicRepository(online, PlaylistCache(::serverKey), PageCache(::serverKey), downloads, songFiles)
+    val repository =
+        OfflineMusicRepository(online, PlaylistCache(::serverKey), PageCache(::serverKey), sourceUrls, downloads, songFiles)
 
     /** The user's favorite songs, albums and artists on the connected server. */
     val favorites = Favorites(online)
@@ -250,6 +255,7 @@ class MusicServerConnection(private val settingsHolder: SettingsHolder) {
 
         override suspend fun getMusicVideoLibraries() = active.getMusicVideoLibraries()
         override suspend fun getSourceUrl(song: Song) = active.getSourceUrl(song)
+        override suspend fun getSourceUrls(songs: List<Song>) = active.getSourceUrls(songs)
         override suspend fun getMusicVideos(libraryId: String?) = active.getMusicVideos(libraryId)
         override suspend fun getArtistMusicVideos(artistName: String) = active.getArtistMusicVideos(artistName)
 

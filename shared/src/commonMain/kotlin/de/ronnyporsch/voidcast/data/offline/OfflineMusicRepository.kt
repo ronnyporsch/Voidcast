@@ -35,12 +35,14 @@ class StoredArtist(
 /**
  * [server], except that while the server isn't reachable playlists come from [cache] and [downloads], and artists,
  * albums and search results from the downloaded songs ([OfflineLibrary]); downloaded songs play from their [files].
- * Albums and artists as last loaded are kept in [pages], to show them right away the next time.
+ * Albums and artists as last loaded are kept in [pages], to show them right away the next time, and where songs came
+ * from in [sourceUrls].
  */
 class OfflineMusicRepository(
     private val server: MusicRepository,
     private val cache: PlaylistCache,
     private val pages: PageCache,
+    private val sourceUrls: SourceUrlCache,
     private val downloads: PlaylistDownloads,
     private val files: SongFileStore?,
 ) : MusicRepository by server {
@@ -178,6 +180,14 @@ class OfflineMusicRepository(
 
     override suspend fun search(query: String): Result<SearchResults> =
         server.search(query).recoverOffline { searchStored(query) }
+
+    // Also for sharing a song's link while the server can't be reached
+    override suspend fun getSourceUrl(song: Song): Result<String?> {
+        val result = server.getSourceUrl(song).onSuccess { sourceUrls.put(song.id, it) }
+        val error = result.exceptionOrNull() ?: return result
+        if (error is CancellationException || !sourceUrls.contains(song.id)) return result
+        return Result.success(sourceUrls.get(song.id))
+    }
 
     override suspend fun getAudioFormat(song: Song): Result<AudioStreamInfo?> =
         server.getAudioFormat(song).recoverOffline { song.audioFormat }

@@ -77,6 +77,11 @@ interface MusicRepository {
     /** Where the song's file got downloaded from, e.g. its YouTube Music URL; null if unknown or not a library song. */
     suspend fun getSourceUrl(song: Song): Result<String?> = Result.success(null)
 
+    /** [getSourceUrl] of several songs at once, by song id; songs that don't exist (anymore) are left out. */
+    suspend fun getSourceUrls(songs: List<Song>): Result<Map<String, String?>> = runCatching {
+        songs.distinctBy { it.id }.associate { it.id to getSourceUrl(it).getOrThrow() }
+    }
+
     /** The user's favorite artists, albums and songs. */
     suspend fun getFavorites(): Result<SearchResults>
     suspend fun setFavorite(kind: FavoriteKind, id: String, favorite: Boolean): Result<Unit>

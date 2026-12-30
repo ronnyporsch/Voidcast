@@ -270,8 +270,26 @@ class JellyfinMusicRepository(
     // Single items come with their provider ids; the plugin keeps the video id of downloads
     override suspend fun getSourceUrl(song: Song): Result<String?> = runCatching {
         if (song.isYouTube) return@runCatching null
-        api.getItem(song.id).providerIds["YouTubeMusic"]?.takeIf(YOUTUBE_VIDEO_ID::matches)?.let(::youTubeWatchUrl)
+        api.getItem(song.id).sourceUrl
     }
+
+    override suspend fun getSourceUrls(songs: List<Song>): Result<Map<String, String?>> = runCatching {
+        // YouTube Music songs aren't library items
+        val (youTube, library) = songs.distinctBy { it.id }.partition { it.isYouTube }
+        youTube.associate { it.id to null } + library.chunked(100).flatMap { chunk ->
+            api.getItems(
+                mapOf(
+                    "ids" to chunk.joinToString(",") { it.id },
+                    "fields" to "ProviderIds",
+                    "enableUserData" to false,
+                    "enableImages" to false,
+                )
+            ).items.map { it.id to it.sourceUrl }
+        }
+    }
+
+    private val BaseItemDto.sourceUrl: String?
+        get() = providerIds["YouTubeMusic"]?.takeIf(YOUTUBE_VIDEO_ID::matches)?.let(::youTubeWatchUrl)
 
     override suspend fun getFavorites(): Result<SearchResults> = runCatching {
         // One query returns all three kinds, artists included
