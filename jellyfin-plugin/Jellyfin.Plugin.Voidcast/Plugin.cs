@@ -23,7 +23,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 
     public override Guid Id => Guid.Parse("38651385-45e3-4f8e-bc70-c45f5910a4a0");
 
-    public override string Description => "Searches YouTube Music for Voidcast clients and downloads the tracks they pick into the music library using yt-dlp.";
+    public override string Description => "Lets Voidcast clients search YouTube Music and download tracks into the user's library using yt-dlp.";
 
     public static Plugin? Instance { get; private set; }
 
