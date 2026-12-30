@@ -266,7 +266,7 @@ public partial class YtDlpService
         args.AddRange(["--print", LanguagePrint, "-o", Path.Combine(directory, "audio.%(ext)s"), YouTubeMusicClient.WatchUrl(videoId)]);
         var output = await RunAsync(args, cancellationToken).ConfigureAwait(false);
         var file = Directory.EnumerateFiles(directory, "audio.*").SingleOrDefault()
-            ?? throw new IOException($"yt-dlp did not produce an audio file (live streams and songs longer than {MaxAudioHours} hours aren't supported)");
+            ?? throw new IOException($"yt-dlp did not produce an audio file (live streams and songs longer than {MaxAudioHours} hours aren't supported)").Public();
         return new DownloadedMedia(file, LanguageIn(output));
     }
 
@@ -293,7 +293,7 @@ public partial class YtDlpService
             ],
             cancellationToken).ConfigureAwait(false);
         var file = Directory.EnumerateFiles(directory, "video.mp4").SingleOrDefault()
-            ?? throw new IOException(VideoNotDownloadedReason(output));
+            ?? throw new IOException(VideoNotDownloadedReason(output)).Public();
         return new DownloadedMedia(file, LanguageIn(output));
     }
 
@@ -407,7 +407,7 @@ public partial class YtDlpService
                     ],
                     cancellationToken).ConfigureAwait(false);
                 return Directory.EnumerateFiles(dir, "video.*").SingleOrDefault(file => !file.EndsWith(".part", StringComparison.Ordinal))
-                    ?? throw new IOException($"yt-dlp did not produce a video file (live streams and videos longer than {MaxVideoHours} hours aren't supported)");
+                    ?? throw new IOException($"yt-dlp did not produce a video file (live streams and videos longer than {MaxVideoHours} hours aren't supported)").Public();
             },
             cancellationToken);
     }
@@ -669,7 +669,8 @@ public partial class YtDlpService
     public async Task<string> RunAsync(IReadOnlyList<string> args, CancellationToken cancellationToken)
     {
         var executable = FindExecutable() ?? throw new InvalidOperationException(
-            Config.YtDlpPath.Trim().Length > 0 ? $"yt-dlp not found at {Config.YtDlpPath}" : "yt-dlp is not installed on the server");
+            Config.YtDlpPath.Trim().Length > 0 ? $"yt-dlp not found at {Config.YtDlpPath}" : "yt-dlp is not installed on the server")
+            .Public("yt-dlp is not installed on the server");
         if (executable == BundledPath)
         {
             SelfUpdateInBackground(executable);
@@ -704,7 +705,7 @@ public partial class YtDlpService
             }
             else
             {
-                throw new IOException("yt-dlp failed: " + LastLine(signedIn.Error, signedIn.ExitCode));
+                throw Failure(signedIn.Error, signedIn.ExitCode);
             }
 
             _logger.LogWarning("{Warning}", CookiesWarning);
@@ -713,7 +714,7 @@ public partial class YtDlpService
         var result = await RunProcessAsync(executable, args, cancellationToken).ConfigureAwait(false);
         if (result.ExitCode != 0)
         {
-            throw new IOException("yt-dlp failed: " + LastLine(result.Error, result.ExitCode));
+            throw Failure(result.Error, result.ExitCode);
         }
 
         return result.Output;
@@ -963,7 +964,7 @@ public partial class YtDlpService
             startInfo.ArgumentList.Add(arg);
         }
 
-        using var process = Process.Start(startInfo) ?? throw new IOException("Could not start " + executable);
+        using var process = Process.Start(startInfo) ?? throw new IOException("Could not start " + executable).Public("Could not start yt-dlp");
         try
         {
             var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
@@ -978,6 +979,19 @@ public partial class YtDlpService
                 process.Kill(true);
             }
         }
+    }
+
+    /// <summary>
+    /// The error of a run of yt-dlp that failed. What it printed may tell details of the server (e.g. paths), which only
+    /// administrators get to see, except YouTube's reasons such as <c>ERROR: [youtube] &lt;id&gt;: Video unavailable</c>.
+    /// </summary>
+    public static IOException Failure(string error, int exitCode)
+    {
+        var line = LastLine(error, exitCode);
+        var exception = new IOException("yt-dlp failed: " + line);
+        return YouTubeErrorRegex().IsMatch(line)
+            ? exception.Public()
+            : exception.Public("yt-dlp failed, an administrator finds why in the server's log");
     }
 
     private static string LastLine(string output, int exitCode) =>
@@ -1007,13 +1021,17 @@ public partial class YtDlpService
     {
         if (!IsValidVideoId(videoId))
         {
-            throw new ArgumentException("Invalid YouTube video id: " + videoId, nameof(videoId));
+            throw new ArgumentException("Invalid YouTube video id: " + videoId, nameof(videoId)).Public();
         }
     }
 
     // \z, not $: $ also matches before a trailing newline
     [GeneratedRegex(@"^[A-Za-z0-9_-]{1,64}\z")]
     private static partial Regex VideoIdRegex();
+
+    /// <summary>An error YouTube gave for a video, as yt-dlp prints it: <c>ERROR: [extractor] &lt;video id&gt;: reason</c>.</summary>
+    [GeneratedRegex(@"^ERROR: \[[a-z:]+\] [A-Za-z0-9_-]+: ")]
+    private static partial Regex YouTubeErrorRegex();
 
     private sealed class KeyLock
     {

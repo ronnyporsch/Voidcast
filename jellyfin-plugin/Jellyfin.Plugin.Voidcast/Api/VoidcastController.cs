@@ -18,7 +18,8 @@ namespace Jellyfin.Plugin.Voidcast.Api;
 
 /// <summary>
 /// Endpoints used by Voidcast clients: the server searches YouTube Music for them, downloads the tracks
-/// they pick into the library and streams tracks for playback.
+/// they pick into the library and streams tracks for playback. Only administrators get details of the server, such as
+/// paths and what yt-dlp printed, see <see cref="PublicErrors"/>.
 /// </summary>
 [ApiController]
 [Authorize]
@@ -63,8 +64,9 @@ public class VoidcastController : ControllerBase
             YtDlpAvailable = YtDlpService.IsAvailable,
             YtDlpVersion = await _ytDlp.GetVersionAsync(cancellationToken).ConfigureAwait(false),
             CanDownload = MayDownload(),
-            DownloadDirectory = _downloads.GetDownloadDirectory(),
-            Warning = _ytDlp.CookiesWarning,
+            DownloadDirectory = IsAdmin ? _downloads.GetDownloadDirectory() : null,
+            // About the cookies configured in the plugin's settings, which only administrators can change
+            Warning = IsAdmin ? _ytDlp.CookiesWarning : null,
             VideoAvailable = true,
             PlaylistAdditionAvailable = true,
             SongLookupAvailable = true,
@@ -75,7 +77,7 @@ public class VoidcastController : ControllerBase
             MusicVideoLibraries = videoLibraries.ToList(),
             NewReleasesMinSongs = Plugin.Instance.Configuration.NewReleasesMinSongs,
             NewReleasesFavoritesOnly = Plugin.Instance.Configuration.NewReleasesFavoritesOnly,
-            CanConfigureNewReleases = User.IsInRole("Administrator"),
+            CanConfigureNewReleases = IsAdmin,
             WrappedAvailable = _wrapped.IsAvailable,
         };
     }
@@ -261,7 +263,7 @@ public class VoidcastController : ControllerBase
     public ActionResult StartNewReleasesScan([FromQuery] bool full)
     {
         // A scan asks YouTube about every artist, from the IP that also streams and downloads
-        if (!User.IsInRole("Administrator"))
+        if (!IsAdmin)
         {
             return Problem("Only administrators may start a scan", statusCode: StatusCodes.Status403Forbidden);
         }
@@ -275,7 +277,7 @@ public class VoidcastController : ControllerBase
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public ActionResult SetNewReleasesSettings([FromBody] NewReleasesSettingsDto settings)
     {
-        if (!User.IsInRole("Administrator"))
+        if (!IsAdmin)
         {
             return Problem("Only administrators may change this", statusCode: StatusCodes.Status403Forbidden);
         }
@@ -325,7 +327,7 @@ public class VoidcastController : ControllerBase
         catch (Microsoft.Data.Sqlite.SqliteException e)
         {
             _logger.LogError(e, "Couldn't read the Playback Reporting history");
-            return Problem("Couldn't read the Playback Reporting history: " + e.Message, statusCode: StatusCodes.Status500InternalServerError);
+            return Problem("Couldn't read the Playback Reporting history" + (IsAdmin ? ": " + e.Message : string.Empty), statusCode: StatusCodes.Status500InternalServerError);
         }
     }
 
@@ -345,7 +347,7 @@ public class VoidcastController : ControllerBase
         try
         {
             var job = _downloads.Enqueue(song, UserId);
-            return AcceptedAtAction(nameof(GetDownload), new { id = job.Id }, job);
+            return AcceptedAtAction(nameof(GetDownload), new { id = job.Id }, Visible(job));
         }
         catch (ArgumentException e)
         {
@@ -405,7 +407,7 @@ public class VoidcastController : ControllerBase
         try
         {
             var addition = _downloads.AddToPlaylist(playlist, songs, UserId, MayDownload());
-            return AcceptedAtAction(nameof(GetPlaylistAddition), new { id = addition.Id }, addition);
+            return AcceptedAtAction(nameof(GetPlaylistAddition), new { id = addition.Id }, Visible(addition));
         }
         catch (UnauthorizedAccessException e)
         {
@@ -422,18 +424,18 @@ public class VoidcastController : ControllerBase
     }
 
     [HttpGet("YouTube/Playlists/Additions")]
-    public ActionResult<IReadOnlyList<PlaylistAdditionDto>> GetPlaylistAdditions() => Ok(_downloads.GetAdditions(UserId));
+    public ActionResult<IReadOnlyList<PlaylistAdditionDto>> GetPlaylistAdditions() => Ok(_downloads.GetAdditions(UserId).Select(Visible).ToList());
 
     [HttpGet("YouTube/Playlists/Additions/{id}")]
     public ActionResult<PlaylistAdditionDto> GetPlaylistAddition([FromRoute] Guid id) =>
-        _downloads.GetAddition(id, UserId) is { } addition ? addition : NotFound();
+        _downloads.GetAddition(id, UserId) is { } addition ? Visible(addition) : NotFound();
 
     [HttpGet("Downloads")]
-    public ActionResult<IReadOnlyList<DownloadJobDto>> GetDownloads() => Ok(_downloads.GetJobs(UserId));
+    public ActionResult<IReadOnlyList<DownloadJobDto>> GetDownloads() => Ok(_downloads.GetJobs(UserId).Select(Visible).ToList());
 
     [HttpGet("Downloads/{id}")]
     public ActionResult<DownloadJobDto> GetDownload([FromRoute] Guid id) =>
-        _downloads.GetJob(id, UserId) is { } job ? job : NotFound();
+        _downloads.GetJob(id, UserId) is { } job ? Visible(job) : NotFound();
 
     /// <summary>Codec and bitrate of the stream a download would get (YouTube's search results don't say).</summary>
     [HttpGet("YouTube/{videoId}/StreamInfo")]
@@ -488,7 +490,8 @@ public class VoidcastController : ControllerBase
         }
         catch (IOException e)
         {
-            return Problem(e.Message, statusCode: StatusCodes.Status502BadGateway);
+            _logger.LogWarning(e, "Could not get the audio of {VideoId}", videoId);
+            return Problem(ErrorMessage(e), statusCode: StatusCodes.Status502BadGateway);
         }
     }
 
@@ -515,7 +518,8 @@ public class VoidcastController : ControllerBase
         }
         catch (IOException e)
         {
-            return Problem(e.Message, statusCode: StatusCodes.Status502BadGateway);
+            _logger.LogWarning(e, "Could not get the video {VideoId}", videoId);
+            return Problem(ErrorMessage(e), statusCode: StatusCodes.Status502BadGateway);
         }
     }
 
@@ -562,15 +566,25 @@ public class VoidcastController : ControllerBase
         }
         catch (IOException e)
         {
-            return Problem(e.Message, statusCode: StatusCodes.Status502BadGateway);
+            _logger.LogWarning(e, "Could not get the video heights of {VideoId}", videoId);
+            return Problem(ErrorMessage(e), statusCode: StatusCodes.Status502BadGateway);
         }
     }
 
     private Guid UserId =>
         Guid.TryParse(User.FindFirstValue("Jellyfin-UserId"), out var id) ? id : Guid.Empty;
 
-    private bool MayDownload() =>
-        User.IsInRole("Administrator") || Plugin.Instance!.Configuration.AllowNonAdminDownloads;
+    private bool IsAdmin => User.IsInRole("Administrator");
+
+    private bool MayDownload() => IsAdmin || Plugin.Instance!.Configuration.AllowNonAdminDownloads;
+
+    /// <summary>The message of <paramref name="e"/>, without details of the server unless the user is an administrator.</summary>
+    private string ErrorMessage(Exception e) =>
+        IsAdmin ? e.Message : e.PublicMessage("That didn't work, an administrator finds why in the server's log");
+
+    private DownloadJobDto Visible(DownloadJobDto job) => IsAdmin ? job : job.WithoutServerDetails();
+
+    private PlaylistAdditionDto Visible(PlaylistAdditionDto addition) => IsAdmin ? addition : addition.WithoutServerDetails();
 
     private static string ContentTypeOf(string path) => Path.GetExtension(path).ToLowerInvariant() switch
     {

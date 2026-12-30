@@ -27,6 +27,8 @@ public partial class DownloadManager
     private const int MaxRetainedAdditions = 50;
     private const int MaxTextLength = 500;
     private const int MaxArtists = 50;
+    /// <summary>Why a download failed, for users who may not see the details of the server.</summary>
+    private const string FailedPublicMessage = "The download failed, an administrator finds why in the server's log";
 
     /// <summary>The highest resolution (height in pixels) videos get downloaded in if the client doesn't tell one.</summary>
     public const int DefaultVideoMaxHeight = 1080;
@@ -264,10 +266,10 @@ public partial class DownloadManager
             try
             {
                 var itemId = await GetLibraryItemAsync(entry).ConfigureAwait(false)
-                    ?? throw new InvalidOperationException("It didn't show up in the library, the library scan may still be running");
+                    ?? throw new InvalidOperationException("It didn't show up in the library, the library scan may still be running").Public();
                 // Re-read every time: the playlist may have been edited while the downloads ran
                 var playlist = _libraryManager.GetItemById(playlistId) as Playlist
-                    ?? throw new InvalidOperationException("The playlist was deleted");
+                    ?? throw new InvalidOperationException("The playlist was deleted").Public();
                 if (playlist.GetManageableItems().Any(item => item.Item2?.Id == itemId))
                 {
                     dto.AlreadyInPlaylist++;
@@ -283,6 +285,7 @@ public partial class DownloadManager
                 lock (dto.Failures)
                 {
                     dto.Failures.Add(entry.Song.Title + ": " + e.Message);
+                    dto.PublicFailures.Add(entry.Song.Title + ": " + e.PublicMessage(FailedPublicMessage));
                 }
             }
         }
@@ -388,7 +391,7 @@ public partial class DownloadManager
                 }
                 catch (OperationCanceledException)
                 {
-                    throw new TimeoutException($"The download took longer than {DownloadTimeout.TotalMinutes:0} minutes");
+                    throw new TimeoutException($"The download took longer than {DownloadTimeout.TotalMinutes:0} minutes").Public();
                 }
             }
             finally
@@ -400,6 +403,7 @@ public partial class DownloadManager
             _downloaded.Add(song.VideoId, target, song.AsVideo);
             job.Dto.State = DownloadState.Importing;
             job.Dto.Message = "Saved to " + target + ", scanning library";
+            job.Dto.PublicMessage = "Saved, scanning library";
             _logger.LogInformation("Downloaded {VideoId} to {Path}", song.VideoId, target);
 
             var itemId = await ImportAsync(target).ConfigureAwait(false);
@@ -407,6 +411,9 @@ public partial class DownloadManager
             job.Dto.Message = itemId != null
                 ? "Saved to " + target + " and added to the library"
                 : "Saved to " + target + ", it will appear once the library scan finishes";
+            job.Dto.PublicMessage = itemId != null
+                ? "Saved and added to the library"
+                : "Saved, it will appear once the library scan finishes";
             if (_ytDlp.CookiesWarning != null)
             {
                 job.Dto.Message += ". " + _ytDlp.CookiesWarning;
@@ -419,6 +426,7 @@ public partial class DownloadManager
         {
             _logger.LogError(e, "Downloading {VideoId} failed", song.VideoId);
             job.Dto.Message = e.Message;
+            job.Dto.PublicMessage = e.PublicMessage(FailedPublicMessage);
             job.Dto.State = DownloadState.Failed;
             job.Imported.TrySetException(e);
         }
@@ -453,7 +461,7 @@ public partial class DownloadManager
             var root = Path.GetFullPath(targetDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             if (!Path.GetFullPath(path).StartsWith(root, StringComparison.Ordinal))
             {
-                throw new ArgumentException("The track's details don't make a path inside the download folder");
+                throw new ArgumentException("The track's details don't make a path inside the download folder").Public();
             }
 
             Directory.CreateDirectory(directory);
@@ -529,7 +537,7 @@ public partial class DownloadManager
             var root = Path.GetFullPath(targetDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             if (!Path.GetFullPath(path).StartsWith(root, StringComparison.Ordinal))
             {
-                throw new ArgumentException("The video's details don't make a path inside the library folder");
+                throw new ArgumentException("The video's details don't make a path inside the library folder").Public();
             }
 
             Directory.CreateDirectory(directory);

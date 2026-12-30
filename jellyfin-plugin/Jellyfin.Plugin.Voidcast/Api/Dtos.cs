@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Serialization;
 
 namespace Jellyfin.Plugin.Voidcast.Api;
 
@@ -296,15 +298,33 @@ public class DownloadJobDto
 
     public DownloadState State { get; set; }
 
+    /// <summary>Gets or sets what happened, with details of the server (e.g. paths) for administrators, see <see cref="PublicMessage"/>.</summary>
     public string? Message { get; set; }
 
-    /// <summary>Gets or sets the path of the written file on the server.</summary>
+    /// <summary>Gets or sets <see cref="Message"/> without details of the server, for the other users.</summary>
+    [JsonIgnore]
+    public string? PublicMessage { get; set; }
+
+    /// <summary>Gets or sets the path of the written file on the server; only administrators get it.</summary>
     public string? Path { get; set; }
 
     /// <summary>Gets or sets the library item id of the imported track, once the library scan found it.</summary>
     public string? ItemId { get; set; }
 
     public DateTime CreatedAt { get; set; }
+
+    /// <summary>A copy for users who may not see details of the server, such as paths.</summary>
+    public DownloadJobDto WithoutServerDetails() => new()
+    {
+        Id = Id,
+        VideoId = VideoId,
+        Title = Title,
+        AsVideo = AsVideo,
+        State = State,
+        Message = PublicMessage,
+        ItemId = ItemId,
+        CreatedAt = CreatedAt,
+    };
 }
 
 /// <summary>Adds YouTube Music tracks to a playlist, downloading those that aren't in the library yet.</summary>
@@ -324,8 +344,15 @@ public class PlaylistAdditionDto
     /// <summary>Gets or sets the number of tracks that were in the playlist already.</summary>
     public int AlreadyInPlaylist { get; set; }
 
-    /// <summary>Gets or sets why tracks couldn't be added, one entry per track.</summary>
+    /// <summary>
+    /// Gets or sets why tracks couldn't be added, one entry per track, with details of the server for administrators
+    /// (see <see cref="PublicFailures"/>). Locked while changed.
+    /// </summary>
     public List<string> Failures { get; set; } = [];
+
+    /// <summary>Gets or sets <see cref="Failures"/> without details of the server, for the other users. Changed while <see cref="Failures"/> is locked.</summary>
+    [JsonIgnore]
+    public List<string> PublicFailures { get; set; } = [];
 
     public bool Finished { get; set; }
 
@@ -333,6 +360,30 @@ public class PlaylistAdditionDto
     public List<DownloadJobDto> Jobs { get; set; } = [];
 
     public DateTime CreatedAt { get; set; }
+
+    /// <summary>A copy for users who may not see details of the server, such as paths.</summary>
+    public PlaylistAdditionDto WithoutServerDetails()
+    {
+        List<string> failures;
+        lock (Failures)
+        {
+            failures = [.. PublicFailures];
+        }
+
+        return new()
+        {
+            Id = Id,
+            PlaylistId = PlaylistId,
+            PlaylistName = PlaylistName,
+            Total = Total,
+            Added = Added,
+            AlreadyInPlaylist = AlreadyInPlaylist,
+            Failures = failures,
+            Finished = Finished,
+            Jobs = Jobs.Select(job => job.WithoutServerDetails()).ToList(),
+            CreatedAt = CreatedAt,
+        };
+    }
 }
 
 public class PluginInfoDto
