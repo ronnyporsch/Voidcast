@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.16.0.0",
+        "changelog": "Plugin: downloads wait for Jellyfin to add them to the library instead of asking every 2 seconds\n\nEach download asked the database every 2 seconds whether its file was in the library yet, for up to 3 minutes, and each track added to a playlist up to 30 minutes. Now it waits for Jellyfin's notice that the item got added, and only looks every 30 seconds in case that is missed.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
+        "targetAbi": "12.2.0.0",
+        "sourceUrl": "https://github.com/ronnyporsch/Voidcast/releases/download/plugin-v1.16.0/voidcast_1.16.0.0.zip",
+        "checksum": "6759e0401fe74aa96aa0488f0d479fdc",
+        "timestamp": "2026-12-30T13:58:20Z"
+      },
+      {
         "version": "1.15.0.0",
         "changelog": "Music videos can now be downloaded from YouTube",
         "targetAbi": "12.2.0.0",
