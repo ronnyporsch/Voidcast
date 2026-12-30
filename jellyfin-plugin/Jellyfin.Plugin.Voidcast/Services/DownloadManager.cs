@@ -42,6 +42,11 @@ public partial class DownloadManager
     private static readonly TimeSpan ImportTimeout = TimeSpan.FromMinutes(3);
     /// <summary>How long a track to add to a playlist may take to show up in the library (large libraries scan slowly).</summary>
     private static readonly TimeSpan PlaylistImportTimeout = TimeSpan.FromMinutes(30);
+    /// <summary>
+    /// How often to look whether a file waited for is in the library, in case its item's path is written differently and
+    /// the waiting misses it being added (see <see cref="WaitForItemAsync"/>).
+    /// </summary>
+    private static readonly TimeSpan ItemCheckInterval = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan AlbumTracksLifetime = TimeSpan.FromDays(1);
     /// <summary>Covers are a few hundred kilobytes; what's bigger isn't one.</summary>
     private const int MaxCoverBytes = 10 * 1024 * 1024;
@@ -65,6 +70,8 @@ public partial class DownloadManager
     private readonly ILocalizationManager _localization;
     private readonly IProviderManager _providerManager;
     private readonly IFileSystem _fileSystem;
+    /// <summary>Paths of files waited for to show up in the library, by waiter, see <see cref="WaitForItemAsync"/>.</summary>
+    private readonly ConcurrentDictionary<Guid, (string Path, TaskCompletionSource<Guid> Added)> _itemWaiters = new();
 
     public DownloadManager(
         ILogger<DownloadManager> logger,
@@ -90,6 +97,7 @@ public partial class DownloadManager
         _playlistManager = playlistManager;
         _httpClientFactory = httpClientFactory;
         _downloaded = downloaded;
+        _libraryManager.ItemAdded += OnItemAdded;
         var slots = Math.Clamp(Plugin.Instance?.Configuration.MaxConcurrentDownloads ?? 2, 1, 8);
         _slots = new SemaphoreSlim(slots, slots);
     }
@@ -810,20 +818,64 @@ public partial class DownloadManager
         }
     }
 
+    /// <summary>
+    /// Returns the id of the library item of the file at <paramref name="path"/> once the library scan added it, or null
+    /// if it didn't within <paramref name="timeout"/>. Waits for Jellyfin to tell it added the item rather than asking
+    /// the database over and over; asks every <see cref="ItemCheckInterval"/> only in case that gets missed.
+    /// </summary>
     private async Task<Guid?> WaitForItemAsync(string path, TimeSpan timeout)
     {
-        var deadline = DateTime.UtcNow + timeout;
-        while (DateTime.UtcNow < deadline)
+        var waiter = Guid.NewGuid();
+        var added = new TaskCompletionSource<Guid>(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Before looking, so it can't get added unnoticed in between
+        _itemWaiters[waiter] = (path, added);
+        try
         {
-            await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
-            var item = _libraryManager.FindByPath(path, false);
-            if (item != null)
+            var deadline = DateTime.UtcNow + timeout;
+            while (true)
             {
-                return item.Id;
+                if (_libraryManager.FindByPath(path, false) is { } item)
+                {
+                    return item.Id;
+                }
+
+                var left = deadline - DateTime.UtcNow;
+                if (left <= TimeSpan.Zero)
+                {
+                    return null;
+                }
+
+                try
+                {
+                    return await added.Task.WaitAsync(left < ItemCheckInterval ? left : ItemCheckInterval).ConfigureAwait(false);
+                }
+                catch (TimeoutException)
+                {
+                    // Look again
+                }
             }
         }
+        finally
+        {
+            _itemWaiters.TryRemove(waiter, out _);
+        }
+    }
 
-        return null;
+    /// <summary>Tells those waiting for the item's file that it is in the library now. Runs in the library scan, so it stays quick.</summary>
+    private void OnItemAdded(object? sender, ItemChangeEventArgs e)
+    {
+        if (_itemWaiters.IsEmpty || e.Item?.Path is not { } path)
+        {
+            return;
+        }
+
+        foreach (var (_, waiting) in _itemWaiters)
+        {
+            if (string.Equals(waiting.Path, path, StringComparison.Ordinal))
+            {
+                waiting.Added.TrySetResult(e.Item.Id);
+            }
+        }
     }
 
     private void PruneJobs()
