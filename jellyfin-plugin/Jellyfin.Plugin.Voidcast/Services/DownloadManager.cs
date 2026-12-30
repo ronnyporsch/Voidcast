@@ -826,7 +826,7 @@ public partial class DownloadManager
     /// The hosts YouTube (Music) serves thumbnails from, e.g. lh3.googleusercontent.com, yt3.ggpht.com and i.ytimg.com.
     /// Not all of googleusercontent.com: other subdomains serve what Google's users uploaded.
     /// </summary>
-    [GeneratedRegex(@"^((lh|yt)\d+\.(googleusercontent|ggpht)\.com|i\d*\.ytimg\.com)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^((lh|yt)\d+\.(googleusercontent|ggpht)\.com|i\d*\.ytimg\.com)\z", RegexOptions.IgnoreCase)]
     private static partial Regex CoverHostRegex();
 
     /// <summary><paramref name="Imported"/> completes with the library item id (null if the scan didn't find it in time).</summary>

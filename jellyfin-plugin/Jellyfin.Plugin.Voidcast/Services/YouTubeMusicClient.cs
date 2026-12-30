@@ -697,10 +697,11 @@ public partial class YouTubeMusicClient
     [GeneratedRegex(@"(\d+) songs?")]
     private static partial Regex SongCountRegex();
 
-    [GeneratedRegex(@"^UC[\w-]{22}$")]
+    // \z, not $: $ also matches before a trailing newline. Not \w, which also matches non-ASCII letters
+    [GeneratedRegex(@"^UC[A-Za-z0-9_-]{22}\z")]
     private static partial Regex ChannelIdRegex();
 
-    [GeneratedRegex(@"^MPREb_[\w-]+$")]
+    [GeneratedRegex(@"^MPREb_[A-Za-z0-9_-]{1,64}\z")]
     private static partial Regex AlbumIdRegex();
 
     [GeneratedRegex(@"[?&]list=(OLAK5uy_[\w-]+)")]

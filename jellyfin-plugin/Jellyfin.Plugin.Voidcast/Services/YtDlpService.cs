@@ -996,7 +996,8 @@ public partial class YtDlpService
         }
     }
 
-    [GeneratedRegex("^[A-Za-z0-9_-]{1,64}$")]
+    // \z, not $: $ also matches before a trailing newline
+    [GeneratedRegex(@"^[A-Za-z0-9_-]{1,64}\z")]
     private static partial Regex VideoIdRegex();
 
     private sealed class KeyLock
