@@ -9,16 +9,19 @@ using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.Voidcast.Api;
 using MediaBrowser.Common.Net;
+using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Playlists;
+using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Globalization;
+using MediaBrowser.Model.IO;
 using MediaBrowser.Model.Tasks;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.Voidcast.Services;
 
 /// <summary>
-/// Queues downloads requested by clients, writes tagged files into the music library and triggers a library scan.
+/// Queues downloads requested by clients, writes tagged files into the music library and has Jellyfin scan their folder.
 /// Also adds tracks to playlists once they are in the library.
 /// </summary>
 public partial class DownloadManager
@@ -60,6 +63,8 @@ public partial class DownloadManager
     /// <summary>Held while a download picks its file name and moves there, so two can't pick the same.</summary>
     private readonly object _targetLock = new();
     private readonly ILocalizationManager _localization;
+    private readonly IProviderManager _providerManager;
+    private readonly IFileSystem _fileSystem;
 
     public DownloadManager(
         ILogger<DownloadManager> logger,
@@ -70,8 +75,12 @@ public partial class DownloadManager
         IPlaylistManager playlistManager,
         IHttpClientFactory httpClientFactory,
         DownloadedTracks downloaded,
-        ILocalizationManager localization)
+        ILocalizationManager localization,
+        IProviderManager providerManager,
+        IFileSystem fileSystem)
     {
+        _providerManager = providerManager;
+        _fileSystem = fileSystem;
         _localization = localization;
         _logger = logger;
         _ytDlp = ytDlp;
@@ -314,7 +323,7 @@ public partial class DownloadManager
         else
         {
             // Downloaded, but not scanned yet
-            QueueLibraryScan();
+            QueueScanOf(path!);
         }
 
         return path != null ? await WaitForItemAsync(path, PlaylistImportTimeout).ConfigureAwait(false) : null;
@@ -760,11 +769,31 @@ public partial class DownloadManager
         return data.Length >= 12 && data[..4].SequenceEqual("RIFF"u8) && data[8..12].SequenceEqual("WEBP"u8) ? "image/webp" : null;
     }
 
-    /// <summary>Queues a library scan and waits (bounded) for the track to show up. Returns its item id if it did.</summary>
+    /// <summary>Has Jellyfin scan the track's folder and waits (bounded) for the track to show up. Returns its item id if it did.</summary>
     private Task<Guid?> ImportAsync(string path)
     {
-        QueueLibraryScan();
+        QueueScanOf(path);
         return WaitForItemAsync(path, ImportTimeout);
+    }
+
+    /// <summary>
+    /// Has Jellyfin scan the closest folder of the new file at <paramref name="path"/> that is in the library (a new
+    /// album's or artist's folder isn't yet), rather than all libraries, which takes long in big ones. Scans all if
+    /// the library has none of the folders.
+    /// </summary>
+    private void QueueScanOf(string path)
+    {
+        for (var directory = Path.GetDirectoryName(path); !string.IsNullOrEmpty(directory); directory = Path.GetDirectoryName(directory))
+        {
+            if (_libraryManager.FindByPath(directory, true) is Folder folder)
+            {
+                // Refreshing a folder looks for new files in it, like "Scan for new and updated files" in the dashboard
+                _providerManager.QueueRefresh(folder.Id, new MetadataRefreshOptions(new DirectoryService(_fileSystem)), RefreshPriority.High);
+                return;
+            }
+        }
+
+        QueueLibraryScan();
     }
 
     private void QueueLibraryScan()
