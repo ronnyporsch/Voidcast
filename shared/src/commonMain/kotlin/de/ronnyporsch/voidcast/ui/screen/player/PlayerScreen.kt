@@ -80,7 +80,6 @@ import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.GraphicEq
 import de.ronnyporsch.voidcast.ui.components.LyricsIcons
 import de.ronnyporsch.voidcast.ui.components.ClickableArtistText
 import de.ronnyporsch.voidcast.ui.components.CoverArtImage
@@ -360,11 +359,11 @@ fun PlayerScreen(
                 iconSize = toggleIconSize,
             )
 
-            TooltipIconButton(
-                onClick = { viewModel.onEvent(PlayerEvent.ToggleCrossfade) },
-                icon = Icons.Default.GraphicEq,
-                contentDescription = "Crossfade",
-                tint = if (playback.crossfadeEnabled) AccentColor else SpotifyLightGray,
+            CrossfadeButton(
+                enabled = playback.crossfadeEnabled,
+                durationSeconds = state.crossfadeDurationSeconds,
+                onToggle = { viewModel.onEvent(PlayerEvent.ToggleCrossfade) },
+                onDurationChange = { viewModel.onEvent(PlayerEvent.SetCrossfadeDuration(it)) },
                 modifier = controlModifier,
                 iconSize = toggleIconSize,
             )

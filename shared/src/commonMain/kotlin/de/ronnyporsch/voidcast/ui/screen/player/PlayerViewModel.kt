@@ -280,6 +280,7 @@ class PlayerViewModel(
                 setState {
                     copy(
                         playback = playback.copy(crossfadeEnabled = settings.playback.crossfadeEnabled),
+                        crossfadeDurationSeconds = settings.playback.crossfadeDurationSeconds,
                         videoQuality = settings.playback.videoQuality,
                     )
                 }
@@ -321,6 +322,10 @@ class PlayerViewModel(
             is PlayerEvent.ToggleShuffle -> toggleShuffle()
             is PlayerEvent.ToggleRepeat -> toggleRepeat()
             is PlayerEvent.ToggleCrossfade -> toggleCrossfade()
+            is PlayerEvent.SetCrossfadeDuration -> {
+                val seconds = event.seconds.coerceIn(MIN_CROSSFADE_SECONDS, MAX_CROSSFADE_SECONDS)
+                settingsHolder.update { copy(playback = playback.copy(crossfadeDurationSeconds = seconds)) }
+            }
             is PlayerEvent.ToggleLyrics -> setState { copy(showLyrics = !showLyrics) }
             is PlayerEvent.ShowLyrics -> setState { copy(showLyrics = true) }
             is PlayerEvent.AddToQueue -> addToQueue(event.songs)
@@ -376,7 +381,7 @@ class PlayerViewModel(
         is PlayerEvent.PlayNow -> RemoteCommand.PlayNow(song)
         is PlayerEvent.SeekTo -> RemoteCommand.SeekTo(positionMs)
         is PlayerEvent.SeekBy -> RemoteCommand.SeekBy(deltaMs)
-        PlayerEvent.ToggleCrossfade, PlayerEvent.ToggleLyrics, PlayerEvent.ShowLyrics,
+        PlayerEvent.ToggleCrossfade, is PlayerEvent.SetCrossfadeDuration, PlayerEvent.ToggleLyrics, PlayerEvent.ShowLyrics,
         is PlayerEvent.SetVideoQuality, is PlayerEvent.SetPlaybackSpeed, is PlayerEvent.SelectDevice -> null
     }
 

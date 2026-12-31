@@ -228,46 +228,6 @@ fun SettingsScreen(
                     onCheckedChange = { viewModel.onEvent(SettingsEvent.GaplessToggled(it)) },
                 )
 
-                SettingsSwitch(
-                    title = "Crossfade",
-                    subtitle = "Smoothly fade between tracks",
-                    checked = state.crossfadeEnabled,
-                    onCheckedChange = { viewModel.onEvent(SettingsEvent.CrossfadeToggled(it)) },
-                )
-
-                if (state.crossfadeEnabled) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 8.dp),
-                    ) {
-                        Text(
-                            text = "Crossfade duration: ${state.crossfadeDurationSeconds}s",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Slider(
-                            value = state.crossfadeDurationSeconds.toFloat(),
-                            onValueChange = {
-                                viewModel.onEvent(SettingsEvent.CrossfadeDurationChanged(it.roundToInt()))
-                            },
-                            valueRange = 1f..12f,
-                            steps = 10,
-                            colors = SliderDefaults.colors(
-                                thumbColor = AccentColor,
-                                activeTrackColor = AccentColor,
-                                inactiveTrackColor = SpotifySurface,
-                            ),
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text("1s", style = MaterialTheme.typography.bodySmall, color = SpotifyLightGray)
-                            Text("12s", style = MaterialTheme.typography.bodySmall, color = SpotifyLightGray)
-                        }
-                    }
-                }
-
                 // Offline mode and mobile data are a phone thing
                 if (remember { getPlatform().isMobile }) {
                     Spacer(Modifier.height(16.dp))

@@ -38,6 +38,8 @@ data class PlayerState(
     val source: PlaybackSource? = null,
     /** How many times as fast as normal this device plays, see [PlayerEvent.SetPlaybackSpeed]. */
     val playbackSpeed: Float = 1f,
+    /** How long songs fade into each other when crossfade is on. */
+    val crossfadeDurationSeconds: Int = DEFAULT_CROSSFADE_SECONDS,
 ) {
     /** Whether the songs of the queue can be moved, removed and jumped to. */
     val canEditQueue: Boolean get() = remoteDevice?.isVoidcast != false
@@ -76,6 +78,8 @@ sealed class PlayerEvent {
     data object ToggleShuffle : PlayerEvent()
     data object ToggleRepeat : PlayerEvent()
     data object ToggleCrossfade : PlayerEvent()
+    /** Fades songs into each other for [seconds], within [MIN_CROSSFADE_SECONDS] and [MAX_CROSSFADE_SECONDS]. */
+    data class SetCrossfadeDuration(val seconds: Int) : PlayerEvent()
     data object ToggleLyrics : PlayerEvent()
     data object ShowLyrics : PlayerEvent()
     /** Plays [songs] after the current song and the ones queued before. */
@@ -113,3 +117,7 @@ sealed class PlayerEffect {
     data class PlaybackError(val message: String) : PlayerEffect()
     data class Message(val message: String) : PlayerEffect()
 }
+
+const val MIN_CROSSFADE_SECONDS = 1
+const val MAX_CROSSFADE_SECONDS = 12
+const val DEFAULT_CROSSFADE_SECONDS = 5

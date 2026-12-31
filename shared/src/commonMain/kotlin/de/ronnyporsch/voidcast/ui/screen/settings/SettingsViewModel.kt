@@ -27,8 +27,6 @@ class SettingsViewModel(
                 serverUrl = current.serverUrl,
                 username = current.username,
                 gaplessEnabled = current.playback.gaplessEnabled,
-                crossfadeEnabled = current.playback.crossfadeEnabled,
-                crossfadeDurationSeconds = current.playback.crossfadeDurationSeconds,
                 normalizationEnabled = current.playback.normalizationEnabled,
                 volumeBoostDb = current.playback.volumeBoostDb,
                 offlineMode = current.offlineMode,
@@ -81,14 +79,6 @@ class SettingsViewModel(
             is SettingsEvent.GaplessToggled -> {
                 setState { copy(gaplessEnabled = event.enabled) }
                 updatePlaybackSettings { copy(gaplessEnabled = event.enabled) }
-            }
-            is SettingsEvent.CrossfadeToggled -> {
-                setState { copy(crossfadeEnabled = event.enabled) }
-                updatePlaybackSettings { copy(crossfadeEnabled = event.enabled) }
-            }
-            is SettingsEvent.CrossfadeDurationChanged -> {
-                setState { copy(crossfadeDurationSeconds = event.seconds) }
-                updatePlaybackSettings { copy(crossfadeDurationSeconds = event.seconds) }
             }
             is SettingsEvent.NormalizationToggled -> {
                 setState { copy(normalizationEnabled = event.enabled) }
@@ -148,7 +138,7 @@ class SettingsViewModel(
         }
     }
 
-    // Only the changed setting: the others may have changed elsewhere since, e.g. crossfade in the player
+    // Only the changed setting: the others may have changed elsewhere since, e.g. shuffle in the player
     private fun updatePlaybackSettings(transform: PlaybackSettings.() -> PlaybackSettings) {
         settingsHolder.update { copy(playback = playback.transform()) }
     }

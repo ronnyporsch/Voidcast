@@ -41,7 +41,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.GraphicEq
 import de.ronnyporsch.voidcast.ui.components.LyricsIcons
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
@@ -265,11 +264,11 @@ fun MiniPlayer(
                         iconSize = iconSize,
                     )
 
-                    TooltipIconButton(
-                        onClick = { viewModel.onEvent(PlayerEvent.ToggleCrossfade) },
-                        icon = Icons.Default.GraphicEq,
-                        contentDescription = "Crossfade",
-                        tint = if (playback.crossfadeEnabled) AccentColor else SpotifyLightGray,
+                    CrossfadeButton(
+                        enabled = playback.crossfadeEnabled,
+                        durationSeconds = state.crossfadeDurationSeconds,
+                        onToggle = { viewModel.onEvent(PlayerEvent.ToggleCrossfade) },
+                        onDurationChange = { viewModel.onEvent(PlayerEvent.SetCrossfadeDuration(it)) },
                         modifier = Modifier.size(buttonSize),
                         iconSize = iconSize,
                     )

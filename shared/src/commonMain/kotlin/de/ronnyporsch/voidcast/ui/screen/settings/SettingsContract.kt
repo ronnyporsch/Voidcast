@@ -9,8 +9,6 @@ data class SettingsState(
     val username: String = "",
     val password: String = "",
     val gaplessEnabled: Boolean = false,
-    val crossfadeEnabled: Boolean = false,
-    val crossfadeDurationSeconds: Int = 5,
     val normalizationEnabled: Boolean = true,
     val volumeBoostDb: Int = 0,
     val offlineMode: Boolean = false,
@@ -43,8 +41,6 @@ sealed class SettingsEvent {
     data class UsernameChanged(val username: String) : SettingsEvent()
     data class PasswordChanged(val password: String) : SettingsEvent()
     data class GaplessToggled(val enabled: Boolean) : SettingsEvent()
-    data class CrossfadeToggled(val enabled: Boolean) : SettingsEvent()
-    data class CrossfadeDurationChanged(val seconds: Int) : SettingsEvent()
     data class NormalizationToggled(val enabled: Boolean) : SettingsEvent()
     data class VolumeBoostChanged(val boostDb: Int) : SettingsEvent()
     data class OfflineModeToggled(val enabled: Boolean) : SettingsEvent()

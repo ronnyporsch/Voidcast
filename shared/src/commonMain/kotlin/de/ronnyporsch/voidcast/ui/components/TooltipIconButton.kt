@@ -1,6 +1,13 @@
 package de.ronnyporsch.voidcast.ui.components
 
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
@@ -35,7 +42,11 @@ fun TooltipIconButton(
     interactionSource: MutableInteractionSource? = null,
     /** Shown after [icon], both a bit smaller, in a wider button. */
     secondIcon: ImageVector? = null,
+    /** E.g. on touch screens, where there's no right-click. */
+    onLongClick: (() -> Unit)? = null,
 ) {
+    val tooltipState = rememberTooltipState()
+    val scope = rememberCoroutineScope()
     TooltipBox(
         positionProvider = rememberInWindowTooltipPositionProvider(),
         tooltip = {
@@ -43,15 +54,11 @@ fun TooltipIconButton(
                 Text(contentDescription)
             }
         },
-        state = rememberTooltipState()
+        state = tooltipState
     ) {
         val iconTint = if (enabled) tint else tint.copy(alpha = 0.38f)
-        IconButton(
-            onClick = onClick,
-            modifier = if (secondIcon != null) modifier.width(56.dp) else modifier,
-            enabled = enabled,
-            interactionSource = interactionSource,
-        ) {
+        val buttonModifier = if (secondIcon != null) modifier.width(56.dp) else modifier
+        val content: @Composable () -> Unit = {
             if (secondIcon == null) {
                 Icon(icon, contentDescription, Modifier.size(iconSize), iconTint)
             } else {
@@ -59,6 +66,34 @@ fun TooltipIconButton(
                     Icon(icon, contentDescription, Modifier.size(iconSize * 0.8f), iconTint)
                     Icon(secondIcon, null, Modifier.size(iconSize * 0.8f), iconTint)
                 }
+            }
+        }
+        if (onLongClick == null) {
+            IconButton(onClick = onClick, modifier = buttonModifier, enabled = enabled, interactionSource = interactionSource) {
+                content()
+            }
+        } else {
+            // Like an IconButton, which has no long click
+            Box(
+                modifier = buttonModifier
+                    .minimumInteractiveComponentSize()
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = ripple(),
+                        enabled = enabled,
+                        role = Role.Button,
+                        onLongClick = {
+                            // A long press on a touch screen shows the tooltip too, which would cover what it opens
+                            scope.launch { tooltipState.dismiss() }
+                            onLongClick()
+                        },
+                        onClick = onClick,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                content()
             }
         }
     }
