@@ -200,6 +200,7 @@ fun App() {
             repository,
             awaitingConnection = loggedIn,
             cachedPlaylists = repository::cachedPlaylists,
+            storedPlaylist = repository::storedPlaylist,
             playlistChanges = repository.playlistChanges,
             downloads = connection.downloads,
             favorites = connection.favorites,
@@ -415,7 +416,13 @@ fun App() {
         // The visit of the library the sidebar opened with the keyboard: Up/Down replace it rather than each adding one
         // to the history
         var keyOpenedEntryId by remember { mutableStateOf<Long?>(null) }
+        // The pane starts loading right away, not only once the library screen got composed and shows it as well
+        val openInLibrary: (LibrarySelection) -> Unit = { selection ->
+            libraryViewModel.onEvent(LibraryEvent.Show(selection))
+            navigator.push(Screen.Library(selection))
+        }
         val openFromSidebarByKey: (LibrarySelection) -> Unit = { selection ->
+            libraryViewModel.onEvent(LibraryEvent.Show(selection))
             if (navigator.currentEntry.value.id == keyOpenedEntryId) {
                 navigator.replace(Screen.Library(selection))
             } else {
@@ -730,7 +737,7 @@ fun App() {
                     DesktopLibrarySidebar(
                         viewModel = libraryViewModel,
                         playingPlaylistId = playingPlaylistId,
-                        onOpen = { navigator.push(Screen.Library(it)) },
+                        onOpen = openInLibrary,
                         onKeyOpen = openFromSidebarByKey,
                         modifier = Modifier
                             .padding(start = 16.dp, top = 16.dp, bottom = 16.dp)
@@ -778,7 +785,7 @@ fun App() {
                             viewModel = libraryViewModel,
                             currentSongId = playerState.playback.currentSong?.id,
                             playingPlaylistId = playingPlaylistId,
-                            onOpen = { navigator.push(Screen.Library(it)) },
+                            onOpen = openInLibrary,
                             onKeyOpen = openFromSidebarByKey,
                         )
                     }

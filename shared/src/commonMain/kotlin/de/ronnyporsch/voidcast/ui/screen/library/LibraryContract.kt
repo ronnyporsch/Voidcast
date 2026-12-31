@@ -42,6 +42,8 @@ data class LibraryState(
     val selectedPlaylistId: String? = null,
     val selectedPlaylist: Playlist? = null,
     val selectedPlaylistLoading: Boolean = false,
+    /** The playlist shown is the one stored on the device, while the server's version is still loading. */
+    val selectedPlaylistRefreshing: Boolean = false,
     /** All albums, songs and genres of the library; loaded when their category is first shown. */
     val albums: List<Album> = emptyList(),
     val songs: List<Song> = emptyList(),

@@ -1,6 +1,8 @@
 package de.ronnyporsch.voidcast.ui.screen.library
 
 import de.ronnyporsch.voidcast.ui.components.textFieldFocus
+import de.ronnyporsch.voidcast.ui.components.RefreshingIndicator
+import de.ronnyporsch.voidcast.ui.components.immediateClickable
 import de.ronnyporsch.voidcast.ui.components.rememberRemoveFromPlaylistConfirmation
 import de.ronnyporsch.voidcast.platform.KeyboardArea
 import de.ronnyporsch.voidcast.ui.components.keyboardArea
@@ -815,6 +817,7 @@ private fun LibraryDetailPane(
         LibraryDetailView.Playlists -> PlaylistDetailPane(
             playlist = state.selectedPlaylist,
             isLoading = state.selectedPlaylistLoading,
+            isRefreshing = state.selectedPlaylistRefreshing,
             isOffline = state.isOffline,
             onSongClick = { song, index -> viewModel.onEvent(LibraryEvent.SongClicked(song, index)) },
             onSongDoubleClick = { song, index -> viewModel.onEvent(LibraryEvent.SongDoubleClicked(song, index)) },
@@ -1542,7 +1545,9 @@ private fun PlaylistSidebar(
                         else -> Color.Transparent
                     }
                 )
-                .combinedClickable(
+                // Opens right away; a double click then plays it too. The row stays in place as the pane changes
+                .immediateClickable(
+                    key = "sidebar playlist ${playlist.id}",
                     onClick = { onPlaylistClick(playlist) },
                     onDoubleClick = onPlaylistDoubleClick?.let { { it(playlist) } },
                 )
@@ -1640,6 +1645,8 @@ private fun PlaylistFolderRow(folder: PlaylistSidebarEntry.Folder, isPlaying: Bo
 private fun PlaylistDetailPane(
     playlist: Playlist?,
     isLoading: Boolean,
+    /** What is shown is stored on the device, while the server's version is still loading. */
+    isRefreshing: Boolean = false,
     isOffline: Boolean = false,
     onSongClick: (Song, Int) -> Unit,
     onSongDoubleClick: (Song, Int) -> Unit,
@@ -1672,167 +1679,170 @@ private fun PlaylistDetailPane(
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(0.dp),
     ) {
-        when {
-            isLoading -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = AccentColor)
-                }
-            }
-
-            playlist == null -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = if (isOffline) "This playlist isn't stored on this device" else "Select a playlist to see its songs",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            else -> {
-                val headerState = rememberCollapsingHeaderState(state)
-                // The songs matching the search, with their positions in the playlist, which the callbacks get
-                val visible = remember(playlist.songs, query) { playlist.songs.filtered(query) }
-                val visibleSongs = remember(visible) { visible.map { it.value } }
-                // The field is the third item, after the header and the play buttons
-                val filterFocus = rememberSongFilterFocus(state, itemIndex = 2)
-                // Songs dragged within the list move there; not while searching, as the hidden ones would be in the way
-                val reorder = rememberPlaylistReorder(playlist.id, state, enabled = query.isBlank(), onMove = onMoveSongs)
-                KeyboardSelection(
-                    items = visibleSongs,
-                    id = { it.id },
-                    isSelected = isSelected,
-                    onChange = onSelectionChange,
-                    key = { i, song -> playlistEntryKey("${song.id.ifEmpty { "song" }}::${song.title}::${song.artist}", visible[i].index) },
-                    state = state,
-                    topInset = COLLAPSED_HEADER_HEIGHT,
-                    onPlay = { i, song -> onSongDoubleClick(song, visible[i].index) },
-                )
-                Box(Modifier.fillMaxSize()) {
-                    LazyColumn(
-                        state = state,
-                        contentPadding = PaddingValues(bottom = 100.dp),
-                        modifier = Modifier.playlistReorderTarget(reorder)
-                    ) {
-                        item {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .collapsingHeader(headerState)
-                                    .padding(16.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                CoverArtImage(
-                                    url = coverArt.getUrl(playlist.coverArtId),
-                                    modifier = Modifier.size(200.dp).collapsingHeaderImage(headerState),
-                                    placeholderFontSize = 60.sp,
-                                )
-
-                                Spacer(Modifier.height(16.dp))
-
-                                Text(
-                                    text = playlist.name,
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.collapsingHeaderTitle(headerState),
-                                )
-
-                                Text(
-                                    text = "Playlist",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-
-                                val totalDuration = playlist.songs.sumOf { it.duration }
-                                Text(
-                                    text = listOfNotNull(
-                                        "${playlist.songCount} songs",
-                                        totalDuration.takeIf { it > 0 }?.formatTotalDuration(),
-                                    ).joinToString(" \u2022 "),
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                        }
-
-                        item {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Button(
-                                    onClick = onPlayAll,
-                                    modifier = Modifier.weight(1f).height(44.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = AccentColor),
-                                    shape = RoundedCornerShape(0.dp),
-                                ) {
-                                    Text("\u25B6  Play", fontWeight = FontWeight.Bold)
-                                }
-
-                                OutlinedButton(
-                                    onClick = onShuffle,
-                                    modifier = Modifier.weight(1f).height(44.dp),
-                                    shape = RoundedCornerShape(0.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onBackground),
-                                ) {
-                                    Text("\u21C6  Shuffle", fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-
-                        item {
-                            SongFilterField(
-                                query = query,
-                                onQueryChange = { query = it },
-                                placeholder = "Search in playlist",
-                                focus = filterFocus,
-                            )
-                        }
-
-                        if (visible.isEmpty() && playlist.songs.isNotEmpty()) {
-                            item {
-                                Text(
-                                    text = "No songs match \"${query.trim()}\"",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.fillMaxWidth().padding(24.dp),
-                                )
-                            }
-                        }
-
-                        // Selections and context menus only act on the songs shown, so hidden ones aren't affected unnoticed
-                        itemsIndexed(visible, key = { _, (index, song) -> playlistEntryKey("${song.id.ifEmpty { "song" }}::${song.title}::${song.artist}", index) }) { visibleIndex, (index, song) ->
-                            SongRow(
-                                song = song,
-                                index = index,
-                                onSongClick = { onSongClick(song, index) },
-                                onSongDoubleClick = { onSongDoubleClick(song, index) },
-                                onSongCtrlClick = { onSongCtrlClick(song) },
-                                onSongShiftClick = { onSongShiftClick(visibleSongs, visibleIndex) },
-                                contextMenuSongs = { contextMenuSongs(visibleSongs, song) },
-                                onRemoveFromPlaylist = { removeSongs(contextMenuIndices(visibleSongs, visibleIndex).map { visible[it].index }) },
-                                isSelected = isSelected(song.id),
-                                isPlaying = isPlaying(song.id),
-                                onArtistClick = onArtistClick,
-                                onAlbumClick = onAlbumClick,
-                                dragOrigin = {
-                                    PlaylistEntriesDrag(playlist.id, contextMenuIndices(visibleSongs, visibleIndex).map { visible[it].index })
-                                },
-                            )
-                        }
+        Box(Modifier.fillMaxSize()) {
+            when {
+                isLoading -> {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = AccentColor)
                     }
+                }
 
-                    reorder?.let { PlaylistReorderIndicator(it, Modifier.matchParentSize()) }
+                playlist == null -> {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = if (isOffline) "This playlist isn't stored on this device" else "Select a playlist to see its songs",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
 
-                    CollapsedHeaderOverlay(
-                        state = headerState,
-                        title = playlist.name,
-                        image = { modifier -> CoverArtImage(url = coverArt.getUrl(playlist.coverArtId), modifier = modifier) },
+                else -> {
+                    val headerState = rememberCollapsingHeaderState(state)
+                    // The songs matching the search, with their positions in the playlist, which the callbacks get
+                    val visible = remember(playlist.songs, query) { playlist.songs.filtered(query) }
+                    val visibleSongs = remember(visible) { visible.map { it.value } }
+                    // The field is the third item, after the header and the play buttons
+                    val filterFocus = rememberSongFilterFocus(state, itemIndex = 2)
+                    // Songs dragged within the list move there; not while searching, as the hidden ones would be in the way
+                    val reorder = rememberPlaylistReorder(playlist.id, state, enabled = query.isBlank(), onMove = onMoveSongs)
+                    KeyboardSelection(
+                        items = visibleSongs,
+                        id = { it.id },
+                        isSelected = isSelected,
+                        onChange = onSelectionChange,
+                        key = { i, song -> playlistEntryKey("${song.id.ifEmpty { "song" }}::${song.title}::${song.artist}", visible[i].index) },
+                        state = state,
+                        topInset = COLLAPSED_HEADER_HEIGHT,
+                        onPlay = { i, song -> onSongDoubleClick(song, visible[i].index) },
                     )
+                    Box(Modifier.fillMaxSize()) {
+                        LazyColumn(
+                            state = state,
+                            contentPadding = PaddingValues(bottom = 100.dp),
+                            modifier = Modifier.playlistReorderTarget(reorder)
+                        ) {
+                            item {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .collapsingHeader(headerState)
+                                        .padding(16.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    CoverArtImage(
+                                        url = coverArt.getUrl(playlist.coverArtId),
+                                        modifier = Modifier.size(200.dp).collapsingHeaderImage(headerState),
+                                        placeholderFontSize = 60.sp,
+                                    )
 
-                    VerticalScrollbar(Modifier.align(Alignment.CenterEnd).fillMaxHeight(), state)
+                                    Spacer(Modifier.height(16.dp))
+
+                                    Text(
+                                        text = playlist.name,
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.collapsingHeaderTitle(headerState),
+                                    )
+
+                                    Text(
+                                        text = "Playlist",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+
+                                    val totalDuration = playlist.songs.sumOf { it.duration }
+                                    Text(
+                                        text = listOfNotNull(
+                                            "${playlist.songCount} songs",
+                                            totalDuration.takeIf { it > 0 }?.formatTotalDuration(),
+                                        ).joinToString(" \u2022 "),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                            }
+
+                            item {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Button(
+                                        onClick = onPlayAll,
+                                        modifier = Modifier.weight(1f).height(44.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = AccentColor),
+                                        shape = RoundedCornerShape(0.dp),
+                                    ) {
+                                        Text("\u25B6  Play", fontWeight = FontWeight.Bold)
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = onShuffle,
+                                        modifier = Modifier.weight(1f).height(44.dp),
+                                        shape = RoundedCornerShape(0.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onBackground),
+                                    ) {
+                                        Text("\u21C6  Shuffle", fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+
+                            item {
+                                SongFilterField(
+                                    query = query,
+                                    onQueryChange = { query = it },
+                                    placeholder = "Search in playlist",
+                                    focus = filterFocus,
+                                )
+                            }
+
+                            if (visible.isEmpty() && playlist.songs.isNotEmpty()) {
+                                item {
+                                    Text(
+                                        text = "No songs match \"${query.trim()}\"",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.fillMaxWidth().padding(24.dp),
+                                    )
+                                }
+                            }
+
+                            // Selections and context menus only act on the songs shown, so hidden ones aren't affected unnoticed
+                            itemsIndexed(visible, key = { _, (index, song) -> playlistEntryKey("${song.id.ifEmpty { "song" }}::${song.title}::${song.artist}", index) }) { visibleIndex, (index, song) ->
+                                SongRow(
+                                    song = song,
+                                    index = index,
+                                    onSongClick = { onSongClick(song, index) },
+                                    onSongDoubleClick = { onSongDoubleClick(song, index) },
+                                    onSongCtrlClick = { onSongCtrlClick(song) },
+                                    onSongShiftClick = { onSongShiftClick(visibleSongs, visibleIndex) },
+                                    contextMenuSongs = { contextMenuSongs(visibleSongs, song) },
+                                    onRemoveFromPlaylist = { removeSongs(contextMenuIndices(visibleSongs, visibleIndex).map { visible[it].index }) },
+                                    isSelected = isSelected(song.id),
+                                    isPlaying = isPlaying(song.id),
+                                    onArtistClick = onArtistClick,
+                                    onAlbumClick = onAlbumClick,
+                                    dragOrigin = {
+                                        PlaylistEntriesDrag(playlist.id, contextMenuIndices(visibleSongs, visibleIndex).map { visible[it].index })
+                                    },
+                                )
+                            }
+                        }
+
+                        reorder?.let { PlaylistReorderIndicator(it, Modifier.matchParentSize()) }
+
+                        CollapsedHeaderOverlay(
+                            state = headerState,
+                            title = playlist.name,
+                            image = { modifier -> CoverArtImage(url = coverArt.getUrl(playlist.coverArtId), modifier = modifier) },
+                        )
+
+                        VerticalScrollbar(Modifier.align(Alignment.CenterEnd).fillMaxHeight(), state)
+                    }
                 }
             }
+            RefreshingIndicator(isRefreshing, Modifier.align(Alignment.TopCenter))
         }
     }
 }

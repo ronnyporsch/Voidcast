@@ -1,5 +1,7 @@
 package de.ronnyporsch.voidcast.ui.screen.library
 
+import kotlinx.coroutines.launch
+import androidx.lifecycle.viewModelScope
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.foundation.lazy.LazyListState
@@ -20,6 +22,7 @@ import de.ronnyporsch.voidcast.ui.components.selectedThrough
 import de.ronnyporsch.voidcast.ui.components.toggled
 import de.ronnyporsch.voidcast.util.newestAlbumsFirst
 import de.ronnyporsch.voidcast.util.newestFirst
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import de.ronnyporsch.voidcast.data.repository.Favorites
@@ -33,6 +36,8 @@ class LibraryViewModel(
     awaitingConnection: Boolean = false,
     /** The playlists stored on the device, shown instead of the loading indicator while [awaitingConnection]. */
     private val cachedPlaylists: suspend () -> List<Playlist> = { emptyList() },
+    /** A playlist with its songs as stored on the device, shown while the server's version loads. */
+    private val storedPlaylist: suspend (playlistId: String) -> Playlist? = { null },
     /** Ids of playlists changed elsewhere, e.g. through the song context menu. */
     playlistChanges: Flow<String> = emptyFlow(),
     private val downloads: PlaylistDownloads? = null,
@@ -56,6 +61,9 @@ class LibraryViewModel(
 
     /** Whether the playlists shown are those stored on the device, until the server's arrive. */
     private var showingCachedPlaylists = false
+
+    /** Loads the selected playlist from the server while the one stored on the device is shown, see [loadPlaylist]. */
+    private var playlistLoad: Job? = null
 
     init {
         if (repository.isConfigured) {
@@ -234,7 +242,8 @@ class LibraryViewModel(
             }
             is LibraryEvent.PlaylistClicked -> selectPlaylist(event.playlist.id)
             is LibraryEvent.PlaylistDoubleClicked -> {
-                onEvent(LibraryEvent.PlaylistClicked(event.playlist))
+                // Its first click already opened it (see immediateClickable), which needn't start over
+                if (currentState.selectedPlaylistId != event.playlist.id) onEvent(LibraryEvent.PlaylistClicked(event.playlist))
                 launch {
                     repository.getPlaylist(event.playlist.id).onSuccess { fullPlaylist ->
                         if (fullPlaylist.songs.isNotEmpty()) {
@@ -246,6 +255,7 @@ class LibraryViewModel(
             // The playlists get reloaded through playlistChanges
             is LibraryEvent.CreatePlaylist -> launch { repository.createPlaylist(event.name) }
             is LibraryEvent.RemoveSongsFromPlaylist -> launch {
+                if (!awaitServerVersion(event.playlist.id)) return@launch
                 repository.removeSongsFromPlaylist(event.playlist.id, event.indices)
                     .onSuccess { setState { copy(selectedSongIds = emptySet()) } }
             }
@@ -691,6 +701,14 @@ class LibraryViewModel(
     }
 
     private fun moveSongsInPlaylist(playlist: Playlist, indices: List<Int>, before: Int) {
+        if (playlistLoad?.isActive == true && currentState.selectedPlaylistId == playlist.id) {
+            launch {
+                if (awaitServerVersion(playlist.id)) {
+                    currentState.selectedPlaylist?.takeIf { it.id == playlist.id }?.let { moveSongsInPlaylist(it, indices, before) }
+                }
+            }
+            return
+        }
         // Counted in the playlist without the moved songs
         val to = before - indices.distinct().count { it < before }
         val moved = playlist.songs.movedTo(indices, to)
@@ -723,25 +741,52 @@ class LibraryViewModel(
                 selectedPlaylistId = playlistId,
                 selectedPlaylist = null,
                 selectedPlaylistLoading = true,
+                selectedPlaylistRefreshing = false,
                 error = null,
             )
         }
 
-        launch {
+        playlistLoad = viewModelScope.launch {
+            // The stored version first (downloaded or as last opened), as the server takes a moment
+            storedPlaylist(playlistId)?.let { stored ->
+                setState {
+                    if (selectedPlaylistId == playlistId && selectedPlaylist == null) {
+                        copy(selectedPlaylist = stored, selectedPlaylistLoading = false, selectedPlaylistRefreshing = true)
+                    } else this
+                }
+            }
             repository.getPlaylist(playlistId)
                 .onSuccess { playlist ->
-                    setState { copy(selectedPlaylist = playlist, selectedPlaylistLoading = false) }
+                    // Another playlist may have been selected meanwhile
+                    setState {
+                        if (selectedPlaylistId == playlistId) {
+                            copy(selectedPlaylist = playlist, selectedPlaylistLoading = false, selectedPlaylistRefreshing = false)
+                        } else this
+                    }
                 }
                 .onFailure { error ->
                     // Offline only playlists that were opened or downloaded before are available; the pane says so
                     setState {
+                        if (selectedPlaylistId != playlistId) return@setState this
                         copy(
                             selectedPlaylistLoading = false,
+                            selectedPlaylistRefreshing = false,
                             // Also while the cached playlists are shown, before the server is connected
                             error = if (isOffline || showingCachedPlaylists) null else error.message ?: "Unable to load playlist",
                         )
                     }
                 }
         }
+    }
+
+    /**
+     * Edits refer to positions in the playlist the server has; while it's still loading, that may differ from the
+     * stored one shown. Waits for it and tells whether the songs are still the same, so the edit can go ahead.
+     */
+    private suspend fun awaitServerVersion(playlistId: String): Boolean {
+        val load = playlistLoad?.takeIf { it.isActive && currentState.selectedPlaylistId == playlistId } ?: return true
+        val shown = currentState.selectedPlaylist?.songs?.map { it.id }
+        load.join()
+        return currentState.selectedPlaylistId == playlistId && currentState.selectedPlaylist?.songs?.map { it.id } == shown
     }
 }
