@@ -78,6 +78,8 @@ manifest = [{
     "overview": "YouTube Music search and downloads for Voidcast",
     "owner": "Voidcast",
     "category": "General",
+    # Shown in Jellyfin's plugin catalog and, once installed, on the plugin's page
+    "imageUrl": "https://raw.githubusercontent.com/ronnyporsch/Voidcast/master/jellyfin-plugin/image.png",
     "versions": [{
         "version": version,
         "changelog": changelog.strip(),

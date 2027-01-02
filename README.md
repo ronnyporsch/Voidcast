@@ -37,12 +37,13 @@ A music player for **Jellyfin** servers that brings **YouTube Music** right next
 - Listen to music from your Jellyfin library and YouTube Music all in one place.
 - Download songs from YouTube and add them to your Jellyfin playlists, fully tagged and in the best available quality
 - Song radio: start a radio from any song to discover similar music from YouTube Music
-- Manage Playlists
+- Offline listening: download playlists, albums and songs to your device
 - Support for Synced lyrics
 - Gapless playback and crossfade
-- Offline listening: download playlists, albums and songs to your device
 - Remote control of other Jellyfin clients
 - Music videos
+- Show new releases of your favorite artists
+- Show Listening Stats (requires [Jellyfin Playback Reporting Plugin](https://github.com/jellyfin/jellyfin-plugin-playbackreporting))
 - Basic support for Navidrome and other Subsonic servers (YouTube integration and remote control require Jellyfin instead)
 
 ## Requirements
@@ -52,7 +53,7 @@ A music player for **Jellyfin** servers that brings **YouTube Music** right next
 
 ## Installation
 
-Voidcast consists of two components: A client that you interact with to listen to music and a plugin that is set-and-forget. The plugin is necessary for anything YouTube Music related. Without it, Voidcast only works as a regular Jellyfin music player.
+Voidcast consists of two components: A client that you interact with to listen to music and a Jellyfin plugin that is set-and-forget. The plugin uses yt-dlp under the hood and is necessary for anything YouTube Music related. Without it, Voidcast only works as a regular Jellyfin music player.
 
 ### Install the Jellyfin plugin
 Add this repository in Jellyfin under *Dashboard → Plugins → Repositories*:
@@ -69,17 +70,23 @@ Then install *Voidcast* from the catalog and restart Jellyfin
 
 **How:** The plugin signs in with your browser's YouTube cookies:
 
-1. Sign in to [music.youtube.com](https://music.youtube.com) in a browser and export the cookies as a `cookies.txt` file in Netscape format (see the [yt-dlp wiki](https://github.com/yt-dlp/yt-dlp/wiki/Extractors/#exporting-youtube-cookies)).
+1. Sign in to [music.youtube.com](https://music.youtube.com) in a browser and export the cookies as a `cookies.txt` file in Netscape format (for a detailed explanation, see the [yt-dlp wiki](https://github.com/yt-dlp/yt-dlp/wiki/Extractors/#exporting-youtube-cookies)).
 2. Put the file on the Jellyfin server and enter its path under *Dashboard → Plugins → Voidcast → Cookies file*.
 
-If Jellyfin runs in Docker, mount the file into the container as described in the [plugin README](./jellyfin-plugin/README.md#cookies-file-with-docker).
+If Jellyfin runs in Docker, mount the file into the container like this:
+```yaml
+services:
+  jellyfin:
+    volumes:
+      - /path/to/cookies.txt:/cookies.txt:ro
+```
 
 > [!CAUTION]
 > Treat the cookies file like a password: it gives access to your Google account.
 
 ### Install the Client
 
-Download and install the [latest release](https://github.com/ronnyporsch/Voidcast/releases/latest) for your platform: 
+Download and install the [latest release](https://github.com/ronnyporsch/Voidcast/releases/latest) for your platform:
 - Android: [voidcast.apk](https://github.com/ronnyporsch/Voidcast/releases/latest/download/voidcast.apk)
 - Debian/Ubuntu/Mint: [voidcast.deb](https://github.com/ronnyporsch/Voidcast/releases/latest/download/voidcast.deb)
 - Fedora/openSUSE/RHEL: [voidcast.rpm](https://github.com/ronnyporsch/Voidcast/releases/latest/download/voidcast.rpm)
